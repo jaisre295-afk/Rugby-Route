@@ -17,6 +17,7 @@ const gameOverActions = document.getElementById("gameOverActions");
 const playAgainBtn = document.getElementById("playAgainBtn");
 const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
 const winActions = document.getElementById("winActions");
+const winPlayAgainBtn = document.getElementById("winPlayAgainBtn");
 const winMenuBtn = document.getElementById("winMenuBtn");
 
 const difficultySettings = {
@@ -347,7 +348,7 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 
-  if (!isGameStarted || isGameOver) {
+  if (!isGameStarted || isGameOver || gameWon) {
     return;
   }
 
@@ -389,7 +390,7 @@ function clampPlayerToField() {
 
 // Update player position and keep the player (and ball) inside the field boundaries
 function updatePlayer() {
-  if (!isGameStarted || isGameOver) {
+  if (!isGameStarted || isGameOver || gameWon) {
     return;
   }
 
@@ -638,8 +639,8 @@ function applyLevelDifficulty(currentLevel) {
   const settings = difficultySettings[selectedDifficulty];
   const step = currentLevel - 1;
   const spread = Math.max(0.08, 0.2 - step * 0.02 + settings.spreadOffset);
-  const flankY = fieldY + 190 - step * 10;
-  const centerY = fieldY + 140 - step * 5;
+  const flankY = fieldY + 195 - step * 3;
+  const centerY = fieldY + 135 - step * 5;
   const defenderRadius = Math.max(12, 16 + step * 3 + settings.radiusOffset);
   const defenderSpeed = settings.defenderSpeed + step * 0.25;
   const leftEdge = fieldX + defenderRadius + 8;
@@ -685,6 +686,13 @@ function selectDifficulty(difficulty) {
   updateHud();
 }
 
+// Remove focus from UI buttons so keyboard controls never accidentally trigger them
+function clearActiveButtonFocus() {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
 // Begin gameplay once the user clicks Play on the main menu
 function startGame() {
   isGameStarted = true;
@@ -692,6 +700,7 @@ function startGame() {
   instructionsScreen.hidden = true;
   gameOverActions.hidden = true;
   winActions.hidden = true;
+  clearActiveButtonFocus();
   applyLevelDifficulty(level);
   updateHud();
   startTimer();
@@ -786,6 +795,7 @@ function resetGameState() {
 // Restart the game immediately from the beginning without refreshing the browser
 function restartGame() {
   resetGameState();
+  clearActiveButtonFocus();
   isGameStarted = true;
   startTimer();
 }
@@ -806,6 +816,11 @@ playAgainBtn.addEventListener("click", () => {
 gameOverMenuBtn.addEventListener("click", () => {
   playButtonClickSound();
   returnToMainMenu();
+});
+
+winPlayAgainBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  restartGame();
 });
 
 winMenuBtn.addEventListener("click", () => {
@@ -948,8 +963,8 @@ function drawGameOverScreen() {
     return;
   }
 
-  const boxWidth = 380;
-  const boxHeight = 245;
+  const boxWidth = 390;
+  const boxHeight = 255;
   const boxX = (canvas.width - boxWidth) / 2;
   const boxY = (canvas.height - boxHeight) / 2;
   const centerX = canvas.width / 2;

@@ -146,8 +146,8 @@ body {
 
 .primary-btn,
 .secondary-btn {
-  padding: 10px 26px;
-  font-size: 1rem;
+  padding: clamp(6px, 1.3vh, 10px) clamp(14px, 2.2vw, 24px);
+  font-size: clamp(0.85rem, 1.5vw, 1rem);
   font-weight: 700;
   border-radius: 6px;
   cursor: pointer;
