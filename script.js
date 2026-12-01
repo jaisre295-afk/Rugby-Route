@@ -117,11 +117,84 @@ const player = {
   x: fieldX + fieldWidth / 2,
   y: fieldY + fieldHeight - 45,
   radius: 16,
+  speed: 4,
   jerseyColor: "#1565c0",
   accentColor: "#ffd54f",
   skinColor: "#f1c27d",
   ballColor: "#8d4e24",
 };
+
+// Track which movement keys are currently pressed
+const keys = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+};
+
+function setKeyState(key, isPressed) {
+  const normalizedKey = key.toLowerCase();
+
+  if (key === "ArrowUp" || normalizedKey === "w") {
+    keys.up = isPressed;
+  } else if (key === "ArrowDown" || normalizedKey === "s") {
+    keys.down = isPressed;
+  } else if (key === "ArrowLeft" || normalizedKey === "a") {
+    keys.left = isPressed;
+  } else if (key === "ArrowRight" || normalizedKey === "d") {
+    keys.right = isPressed;
+  }
+}
+
+window.addEventListener("keydown", (event) => {
+  if (event.key.startsWith("Arrow")) {
+    event.preventDefault();
+  }
+  setKeyState(event.key, true);
+});
+
+window.addEventListener("keyup", (event) => {
+  setKeyState(event.key, false);
+});
+
+// Reset key states if the browser window loses focus
+window.addEventListener("blur", () => {
+  keys.up = false;
+  keys.down = false;
+  keys.left = false;
+  keys.right = false;
+});
+
+// Update player position and keep the player (and ball) inside the field boundaries
+function updatePlayer() {
+  let moveX = 0;
+  let moveY = 0;
+
+  if (keys.up) moveY -= 1;
+  if (keys.down) moveY += 1;
+  if (keys.left) moveX -= 1;
+  if (keys.right) moveX += 1;
+
+  // Normalize diagonal movement so speed stays consistent in all directions
+  if (moveX !== 0 && moveY !== 0) {
+    const diagonalScale = Math.SQRT1_2;
+    moveX *= diagonalScale;
+    moveY *= diagonalScale;
+  }
+
+  player.x += moveX * player.speed;
+  player.y += moveY * player.speed;
+
+  // Keep the player, highlight ring, and tucked ball inside the field lines
+  const boundaryMargin = player.radius + 6;
+  const minX = fieldX + boundaryMargin;
+  const maxX = fieldX + fieldWidth - boundaryMargin;
+  const minY = fieldY + boundaryMargin;
+  const maxY = fieldY + fieldHeight - boundaryMargin;
+
+  player.x = Math.max(minX, Math.min(maxX, player.x));
+  player.y = Math.max(minY, Math.min(maxY, player.y));
+}
 
 // Draw the rugby player using simple shapes so they stand out from defenders
 function drawPlayer() {
@@ -162,7 +235,7 @@ function drawPlayer() {
   ctx.fill();
   ctx.stroke();
 
-  // Oval rugby ball tucked under the right arm
+  // Oval rugby ball tucked under the right arm (moves with player.x and player.y)
   ctx.fillStyle = ballColor;
   ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 1.5;
@@ -174,12 +247,20 @@ function drawPlayer() {
   ctx.restore();
 }
 
-// Render the rugby field and player once on load
+// Render the rugby field
 function drawRugbyField() {
   drawGrass();
   drawFieldMarkings();
   drawGoalPosts();
 }
 
-drawRugbyField();
-drawPlayer();
+// Main animation loop for smooth player movement
+function gameLoop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  updatePlayer();
+  drawRugbyField();
+  drawPlayer();
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
