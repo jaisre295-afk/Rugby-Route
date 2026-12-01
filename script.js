@@ -2,6 +2,28 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+// HUD elements and state for score and countdown timer
+const scoreValueEl = document.getElementById("scoreValue");
+const timerValueEl = document.getElementById("timerValue");
+let score = 0;
+let timeLeft = 60;
+
+function updateHud() {
+  scoreValueEl.textContent = score;
+  timerValueEl.textContent = timeLeft;
+}
+
+// Count down the timer once every second (stops at 0 without win/lose states)
+updateHud();
+const timerIntervalId = setInterval(() => {
+  if (timeLeft > 0) {
+    timeLeft -= 1;
+    updateHud();
+  } else {
+    clearInterval(timerIntervalId);
+  }
+}, 1000);
+
 // Field layout dimensions inside the canvas
 const padding = 30;
 const fieldX = padding;
