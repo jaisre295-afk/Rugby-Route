@@ -146,10 +146,30 @@ function setKeyState(key, isPressed) {
   }
 }
 
+// Running route options displayed from the player's current position
+const routeOptions = [
+  { id: "left", label: "Left", offsetX: -95, offsetY: -120, color: "#ff7043" },
+  { id: "center", label: "Center", offsetX: 0, offsetY: -135, color: "#4fc3f7" },
+  { id: "right", label: "Right", offsetX: 95, offsetY: -120, color: "#ff66a3" },
+];
+
+// Stores the currently selected route ("left", "center", "right", or null)
+let selectedRoute = null;
+
 window.addEventListener("keydown", (event) => {
   if (event.key.startsWith("Arrow")) {
     event.preventDefault();
   }
+
+  // Select a running route using Left, Up, or Right arrow keys
+  if (event.key === "ArrowLeft") {
+    selectedRoute = "left";
+  } else if (event.key === "ArrowUp") {
+    selectedRoute = "center";
+  } else if (event.key === "ArrowRight") {
+    selectedRoute = "right";
+  }
+
   setKeyState(event.key, true);
 });
 
@@ -247,6 +267,102 @@ function drawPlayer() {
   ctx.restore();
 }
 
+// Draw a single route arrow from the player's position toward a target point
+function drawRouteArrow(route, isSelected) {
+  const startX = player.x;
+  const startY = player.y;
+
+  // Keep arrow endpoints inside the field boundaries
+  const endX = Math.max(fieldX + 16, Math.min(fieldX + fieldWidth - 16, startX + route.offsetX));
+  const endY = Math.max(fieldY + 16, Math.min(fieldY + fieldHeight - 16, startY + route.offsetY));
+
+  const distance = Math.hypot(endX - startX, endY - startY);
+  if (distance < 8) {
+    return;
+  }
+
+  const angle = Math.atan2(endY - startY, endX - startX);
+  const headLength = isSelected ? 15 : 11;
+  const lineEndX = endX - Math.cos(angle) * (headLength * 0.6);
+  const lineEndY = endY - Math.sin(angle) * (headLength * 0.6);
+
+  ctx.save();
+  ctx.lineCap = "round";
+
+  // Dim unselected routes slightly once a route has been chosen
+  ctx.globalAlpha = isSelected ? 1 : selectedRoute ? 0.45 : 0.85;
+
+  // Gold glow/backing behind the selected route so it stands out clearly
+  if (isSelected) {
+    ctx.strokeStyle = "#ffd54f";
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(lineEndX, lineEndY);
+    ctx.stroke();
+  }
+
+  // Main colored route shaft
+  ctx.strokeStyle = route.color;
+  ctx.lineWidth = isSelected ? 4.5 : 3;
+  if (!isSelected) {
+    ctx.setLineDash([8, 6]);
+  }
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(lineEndX, lineEndY);
+  ctx.stroke();
+
+  // Arrowhead triangle
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(endX, endY);
+  ctx.lineTo(
+    endX - headLength * Math.cos(angle - Math.PI / 6),
+    endY - headLength * Math.sin(angle - Math.PI / 6)
+  );
+  ctx.lineTo(
+    endX - headLength * Math.cos(angle + Math.PI / 6),
+    endY - headLength * Math.sin(angle + Math.PI / 6)
+  );
+  ctx.closePath();
+
+  if (isSelected) {
+    ctx.strokeStyle = "#ffd54f";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.fillStyle = route.color;
+  ctx.fill();
+
+  // Route label near the tip of the arrow
+  ctx.font = isSelected ? "bold 13px system-ui, sans-serif" : "bold 11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  const labelY = Math.max(fieldY + 14, endY - 8);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+  ctx.strokeText(route.label, endX, labelY);
+  ctx.fillStyle = isSelected ? "#ffd54f" : "#ffffff";
+  ctx.fillText(route.label, endX, labelY);
+
+  ctx.restore();
+}
+
+// Draw all three running routes, rendering the selected route on top
+function drawRoutes() {
+  for (const route of routeOptions) {
+    if (route.id !== selectedRoute) {
+      drawRouteArrow(route, false);
+    }
+  }
+
+  const activeRoute = routeOptions.find((route) => route.id === selectedRoute);
+  if (activeRoute) {
+    drawRouteArrow(activeRoute, true);
+  }
+}
+
 // Render the rugby field
 function drawRugbyField() {
   drawGrass();
@@ -259,6 +375,7 @@ function gameLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   updatePlayer();
   drawRugbyField();
+  drawRoutes();
   drawPlayer();
   requestAnimationFrame(gameLoop);
 }
