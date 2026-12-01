@@ -32,20 +32,26 @@ body {
 .hud {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .hud-item {
-  padding: 6px 16px;
+  padding: 6px 14px;
   background-color: rgba(255, 255, 255, 0.12);
   border: 2px solid rgba(255, 255, 255, 0.75);
   border-radius: 6px;
   color: #ffffff;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.03em;
+}
+
+.hud-coins {
+  border-color: #ffd54f;
+  color: #ffd54f;
 }
 
 .canvas-wrapper {
@@ -213,7 +219,7 @@ body {
 .win-actions {
   position: absolute;
   left: 50%;
-  top: 41.5%;
+  top: 46.5%;
   transform: translate(-50%, -50%);
   display: flex;
   gap: 12px;

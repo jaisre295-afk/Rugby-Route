@@ -5,6 +5,7 @@ const ctx = canvas.getContext("2d");
 // HUD elements and state for score, level, difficulty, and countdown timer
 const scoreValueEl = document.getElementById("scoreValue");
 const levelValueEl = document.getElementById("levelValue");
+const coinsValueEl = document.getElementById("coinsValue");
 const difficultyValueEl = document.getElementById("difficultyValue");
 const timerValueEl = document.getElementById("timerValue");
 const mainMenuScreen = document.getElementById("mainMenuScreen");
@@ -31,6 +32,7 @@ let isGameStarted = false;
 let score = 0;
 let level = 1;
 const maxLevel = 5;
+let coinsCollected = 0;
 let timeLeft = 60;
 let gameWon = false;
 let isGameOver = false;
@@ -39,6 +41,7 @@ let timerIntervalId = null;
 function updateHud() {
   scoreValueEl.textContent = score;
   levelValueEl.textContent = level;
+  coinsValueEl.textContent = coinsCollected;
   difficultyValueEl.textContent = difficultySettings[selectedDifficulty].label;
   timerValueEl.textContent = timeLeft;
 }
@@ -127,15 +130,26 @@ function playMoveSound() {
   playTone({ frequency: 160, endFrequency: 95, duration: 0.055, type: "sine", volume: 0.07 });
 }
 
-// Cheerful ascending chime when scoring a try (and winning Level 5)
-function playTryScoredSound(isWin) {
+// Cheerful ascending chime when scoring a try (and extra notes for golden bonus or winning)
+function playTryScoredSound(isWin, isGolden = false) {
   playTone({ frequency: 523, duration: 0.1, type: "triangle", volume: 0.14, delay: 0 });
   playTone({ frequency: 659, duration: 0.1, type: "triangle", volume: 0.14, delay: 0.09 });
   playTone({ frequency: 784, duration: 0.16, type: "triangle", volume: 0.16, delay: 0.18 });
 
-  if (isWin) {
-    playTone({ frequency: 1046, duration: 0.25, type: "triangle", volume: 0.18, delay: 0.28 });
+  if (isGolden) {
+    playTone({ frequency: 988, duration: 0.14, type: "triangle", volume: 0.16, delay: 0.25 });
+    playTone({ frequency: 1175, duration: 0.2, type: "triangle", volume: 0.17, delay: 0.34 });
   }
+
+  if (isWin) {
+    playTone({ frequency: 1046, duration: 0.25, type: "triangle", volume: 0.18, delay: isGolden ? 0.44 : 0.28 });
+  }
+}
+
+// Bright chime when collecting a coin
+function playCoinPickupSound() {
+  playTone({ frequency: 988, duration: 0.06, type: "sine", volume: 0.11, delay: 0 });
+  playTone({ frequency: 1319, duration: 0.09, type: "sine", volume: 0.12, delay: 0.05 });
 }
 
 // Bright double chime when collecting the moving rugby ball
@@ -190,6 +204,190 @@ let levelBannerText = "";
 let levelBannerUntil = 0;
 let needBallMessageUntil = 0;
 let ballCollectedMessageUntil = 0;
+let goldenBonusMessageUntil = 0;
+let lastTryWasGolden = false;
+
+// Collectible animated coins spawned across the playing field
+let coins = [];
+
+// Special Golden Try Zone that appears randomly along the top Try Zone
+const goldenTryZone = {
+  active: false,
+  x: fieldX + fieldWidth / 2 - 85,
+  y: tryZone.y,
+  width: 170,
+  height: tryZone.height,
+  nextToggleAt: 0,
+};
+
+// Spawn coins suited to the current level inside the playable field
+function spawnCoinsForLevel(currentLevel) {
+  const coinCount = 2 + currentLevel; // Level 1: 3 coins up to Level 5: 7 coins
+  const minX = fieldX + 45;
+  const maxX = fieldX + fieldWidth - 45;
+  const minY = tryZone.y + tryZone.height + 35;
+  const maxY = fieldY + fieldHeight - 75;
+
+  coins = [];
+
+  for (let i = 0; i < coinCount; i++) {
+    let coinX = minX + Math.random() * (maxX - minX);
+    let coinY = minY + Math.random() * (maxY - minY);
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const candidateX = minX + Math.random() * (maxX - minX);
+      const candidateY = minY + Math.random() * (maxY - minY);
+      const farFromPlayer = Math.hypot(candidateX - player.x, candidateY - player.y) > 70;
+      const farFromCoins = coins.every(
+        (existing) => Math.hypot(candidateX - existing.x, candidateY - existing.y) > 55
+      );
+
+      if (farFromPlayer && farFromCoins) {
+        coinX = candidateX;
+        coinY = candidateY;
+        break;
+      }
+    }
+
+    coins.push({
+      x: coinX,
+      y: coinY,
+      radius: 11,
+      phase: Math.random() * Math.PI * 2,
+      collected: false,
+    });
+  }
+}
+
+// Collect coins when the player touches them
+function checkCoinCollection() {
+  for (const coin of coins) {
+    if (coin.collected) {
+      continue;
+    }
+
+    const distance = Math.hypot(player.x - coin.x, player.y - coin.y);
+    if (distance <= player.radius + coin.radius) {
+      coin.collected = true;
+      coinsCollected += 1;
+      updateHud();
+      playCoinPickupSound();
+    }
+  }
+}
+
+// Draw animated spinning/bobbing coins on the field
+function drawCoins() {
+  const time = Date.now() * 0.005;
+
+  for (const coin of coins) {
+    if (coin.collected) {
+      continue;
+    }
+
+    const anim = time + coin.phase;
+    const scaleX = 0.55 + 0.45 * Math.abs(Math.cos(anim));
+    const bobY = Math.sin(anim) * 3;
+
+    ctx.save();
+    ctx.translate(coin.x, coin.y + bobY);
+
+    // Soft golden glow behind the coin
+    ctx.fillStyle = "rgba(255, 213, 79, 0.25)";
+    ctx.beginPath();
+    ctx.arc(0, 0, coin.radius + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spinning 2D coin body
+    ctx.scale(scaleX, 1);
+
+    ctx.fillStyle = "#ffb300";
+    ctx.strokeStyle = "#fff8e1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, coin.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffd54f";
+    ctx.beginPath();
+    ctx.arc(0, 0, coin.radius - 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Vertical shine bar inside the coin
+    ctx.strokeStyle = "#fff8e1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(0, 5);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+// Configure and schedule the random Golden Try Zone for the current level
+function resetGoldenTryZone(currentLevel) {
+  goldenTryZone.width = Math.max(108, 180 - (currentLevel - 1) * 18);
+  goldenTryZone.active = false;
+  goldenTryZone.nextToggleAt = Date.now() + 1000 + Math.random() * 1400;
+}
+
+function placeGoldenTryZoneRandomly() {
+  const margin = 16;
+  const minX = fieldX + margin;
+  const maxX = fieldX + fieldWidth - goldenTryZone.width - margin;
+  goldenTryZone.x = minX + Math.random() * Math.max(0, maxX - minX);
+}
+
+// Randomly show, relocate, and hide the Golden Try Zone during gameplay
+function updateGoldenTryZone() {
+  if (!isGameStarted || isGameOver || gameWon) {
+    return;
+  }
+
+  const now = Date.now();
+  if (now < goldenTryZone.nextToggleAt) {
+    return;
+  }
+
+  if (goldenTryZone.active) {
+    goldenTryZone.active = false;
+    goldenTryZone.nextToggleAt = now + 1500 + Math.random() * 1500;
+  } else {
+    placeGoldenTryZoneRandomly();
+    goldenTryZone.active = true;
+    goldenTryZone.nextToggleAt = now + 4500 + Math.random() * 2500;
+  }
+}
+
+// Draw the glowing Golden Try Zone when active inside the top Try Zone
+function drawGoldenTryZone() {
+  if (!goldenTryZone.active) {
+    return;
+  }
+
+  const pulse = 0.65 + 0.35 * Math.sin(Date.now() * 0.008);
+
+  ctx.save();
+  ctx.fillStyle = `rgba(255, 193, 7, ${0.42 + pulse * 0.25})`;
+  ctx.fillRect(goldenTryZone.x, goldenTryZone.y, goldenTryZone.width, goldenTryZone.height);
+
+  ctx.strokeStyle = "#fff59d";
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(goldenTryZone.x, goldenTryZone.y, goldenTryZone.width, goldenTryZone.height);
+
+  ctx.fillStyle = "#18241c";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    "★ GOLDEN +15 ★",
+    goldenTryZone.x + goldenTryZone.width / 2,
+    goldenTryZone.y + goldenTryZone.height / 2
+  );
+  ctx.restore();
+}
 
 // Dynamic rugby ball that moves randomly across the playable field
 const ball = {
@@ -567,6 +765,7 @@ function updatePlayer() {
   clampPlayerToField();
   handleDefenderCollisions();
   clampPlayerToField();
+  checkCoinCollection();
   checkBallCollection();
   checkTryZone();
 
@@ -839,6 +1038,7 @@ function startGame() {
   clearActiveButtonFocus();
   applyLevelDifficulty(level);
   setRandomBallDirection();
+  resetGoldenTryZone(level);
   updateHud();
   startTimer();
 }
@@ -907,6 +1107,7 @@ function triggerGameOver() {
 function resetGameState() {
   score = 0;
   level = 1;
+  coinsCollected = 0;
   timeLeft = 60;
   gameWon = false;
   isGameOver = false;
@@ -916,6 +1117,8 @@ function resetGameState() {
   levelBannerUntil = 0;
   needBallMessageUntil = 0;
   ballCollectedMessageUntil = 0;
+  goldenBonusMessageUntil = 0;
+  lastTryWasGolden = false;
   isBlockedByDefender = false;
   selectedRoute = null;
 
@@ -927,6 +1130,8 @@ function resetGameState() {
   resetPlayerPosition();
   applyLevelDifficulty(level);
   resetBall();
+  spawnCoinsForLevel(level);
+  resetGoldenTryZone(level);
   gameOverActions.hidden = true;
   winActions.hidden = true;
   updateHud();
@@ -1064,10 +1269,19 @@ function checkTryZone() {
     return;
   }
 
+  const scoredInGoldenZone =
+    goldenTryZone.active &&
+    player.x >= goldenTryZone.x &&
+    player.x <= goldenTryZone.x + goldenTryZone.width;
+
   hasScoredTry = true;
-  score += 10;
+  lastTryWasGolden = scoredInGoldenZone;
+  score += scoredInGoldenZone ? 25 : 10;
   tryMessageUntil = Date.now() + 2200;
-  playTryScoredSound(level >= maxLevel);
+  if (scoredInGoldenZone) {
+    goldenBonusMessageUntil = Date.now() + 2200;
+  }
+  playTryScoredSound(level >= maxLevel, scoredInGoldenZone);
 
   if (level < maxLevel) {
     level += 1;
@@ -1076,6 +1290,8 @@ function checkTryZone() {
     applyLevelDifficulty(level);
     resetPlayerPosition();
     resetBall();
+    spawnCoinsForLevel(level);
+    resetGoldenTryZone(level);
     hasScoredTry = false;
   } else {
     gameWon = true;
@@ -1086,26 +1302,32 @@ function checkTryZone() {
   updateHud();
 }
 
-// Display try scored, level-up, ball prompt, and win messages
+// Display try scored, golden bonus, level-up, ball prompt, and win messages
 function drawTryMessage() {
   const now = Date.now();
   const showTryBanner = gameWon || now < tryMessageUntil;
+  const showGoldenBanner = (gameWon && lastTryWasGolden) || now < goldenBonusMessageUntil;
   const showLevelBanner = gameWon || now < levelBannerUntil;
 
   if (showTryBanner) {
-    drawStatusBanner("TRY SCORED!", tryZone.y + tryZone.height + 16, 240, 44, "#ffd54f", "#ffd54f", 20);
+    drawStatusBanner("TRY SCORED!", tryZone.y + tryZone.height + 14, 240, 40, "#ffd54f", "#ffd54f", 20);
+  }
+
+  if (showGoldenBanner) {
+    drawStatusBanner("GOLDEN TRY BONUS! +15", tryZone.y + tryZone.height + 60, 290, 38, "#ffca28", "#fff59d", 17);
   }
 
   if (showLevelBanner && levelBannerText) {
+    const levelBoxY = showGoldenBanner ? tryZone.y + tryZone.height + 104 : tryZone.y + tryZone.height + 60;
     const borderColor = gameWon ? "#66bb6a" : "#4fc3f7";
     const textColor = gameWon ? "#66bb6a" : "#ffffff";
-    drawStatusBanner(levelBannerText, tryZone.y + tryZone.height + 68, 240, 42, borderColor, textColor, 20);
+    drawStatusBanner(levelBannerText, levelBoxY, 240, 40, borderColor, textColor, 20);
   }
 
   if (!isGameOver && !gameWon && now < needBallMessageUntil) {
-    drawStatusBanner("Collect the Ball First!", tryZone.y + tryZone.height + 16, 270, 40, "#ff9800", "#ffffff", 17);
+    drawStatusBanner("Collect the Ball First!", tryZone.y + tryZone.height + 14, 270, 40, "#ff9800", "#ffffff", 17);
   } else if (!isGameOver && !gameWon && now < ballCollectedMessageUntil && !showTryBanner) {
-    drawStatusBanner("Ball Collected! Head to Try Zone!", tryZone.y + tryZone.height + 16, 330, 38, "#66bb6a", "#ffffff", 16);
+    drawStatusBanner("Ball Collected! Head to Try Zone!", tryZone.y + tryZone.height + 14, 330, 38, "#66bb6a", "#ffffff", 16);
   }
 }
 
@@ -1162,6 +1384,7 @@ function drawGameOverScreen() {
 function drawRugbyField() {
   drawGrass();
   drawTryZone();
+  drawGoldenTryZone();
   drawFieldMarkings();
   drawGoalPosts();
 }
@@ -1170,10 +1393,12 @@ function drawRugbyField() {
 function gameLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   updateDefenders();
+  updateGoldenTryZone();
   updateBall();
   updatePlayer();
   drawRugbyField();
   drawRoutes();
+  drawCoins();
   drawBall();
   drawDefenders();
   drawPlayer();
@@ -1185,4 +1410,6 @@ function gameLoop() {
 
 applyLevelDifficulty(level);
 resetBall();
+spawnCoinsForLevel(level);
+resetGoldenTryZone(level);
 gameLoop();
