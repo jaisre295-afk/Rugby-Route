@@ -2,14 +2,19 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-// HUD elements and state for score and countdown timer
+// HUD elements and state for score, level, and countdown timer
 const scoreValueEl = document.getElementById("scoreValue");
+const levelValueEl = document.getElementById("levelValue");
 const timerValueEl = document.getElementById("timerValue");
 let score = 0;
+let level = 1;
+const maxLevel = 5;
 let timeLeft = 60;
+let gameWon = false;
 
 function updateHud() {
   scoreValueEl.textContent = score;
+  levelValueEl.textContent = level;
   timerValueEl.textContent = timeLeft;
 }
 
@@ -51,8 +56,11 @@ const tryZone = {
   height: 55,
 };
 
-// Tracks whether the player has already scored a try
+// Tracks whether the player has already scored a try and timed status banners
 let hasScoredTry = false;
+let tryMessageUntil = 0;
+let levelBannerText = "";
+let levelBannerUntil = 0;
 
 // Draw the Try Zone at the top end of the field
 function drawTryZone() {
@@ -491,6 +499,33 @@ function drawDefender(defender) {
   ctx.restore();
 }
 
+// Update defender positions and size slightly for each level (1 to 5)
+function applyLevelDifficulty(currentLevel) {
+  const step = currentLevel - 1;
+  const spread = 0.2 - step * 0.02;
+  const flankY = fieldY + 190 - step * 10;
+  const centerY = fieldY + 140 - step * 5;
+  const defenderRadius = 16 + step * 3;
+
+  defenders[0].x = fieldX + fieldWidth * (0.5 - spread);
+  defenders[0].y = flankY;
+  defenders[0].radius = defenderRadius;
+
+  defenders[1].x = fieldX + fieldWidth * 0.5;
+  defenders[1].y = centerY;
+  defenders[1].radius = defenderRadius;
+
+  defenders[2].x = fieldX + fieldWidth * (0.5 + spread);
+  defenders[2].y = flankY;
+  defenders[2].radius = defenderRadius;
+}
+
+// Move the player back to the starting position at the bottom center
+function resetPlayerPosition() {
+  player.x = fieldX + fieldWidth / 2;
+  player.y = fieldY + fieldHeight - 45;
+}
+
 // Draw all stationary defenders
 function drawDefenders() {
   for (const defender of defenders) {
@@ -528,74 +563,80 @@ function handleDefenderCollisions() {
   }
 }
 
+// Helper to draw a centered status banner on the field
+function drawStatusBanner(message, boxY, boxWidth, boxHeight, borderColor, textColor, fontSize = 18) {
+  const boxX = (canvas.width - boxWidth) / 2;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(20, 20, 20, 0.88)";
+  ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.fillStyle = textColor;
+  ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(message, canvas.width / 2, boxY + boxHeight / 2);
+  ctx.restore();
+}
+
 // Display a simple message when the player touches a defender
 function drawBlockedMessage() {
   if (!isBlockedByDefender) {
     return;
   }
 
-  const message = "Defender Blocked You!";
-  const boxWidth = 270;
-  const boxHeight = 40;
-  const boxX = (canvas.width - boxWidth) / 2;
-  const boxY = fieldY + 18;
-
-  ctx.save();
-  ctx.fillStyle = "rgba(20, 20, 20, 0.85)";
-  ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
-
-  ctx.strokeStyle = "#ef5350";
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 18px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(message, canvas.width / 2, boxY + boxHeight / 2);
-  ctx.restore();
+  drawStatusBanner("Defender Blocked You!", fieldY + 18, 270, 40, "#ef5350", "#ffffff", 18);
 }
 
-// Score 10 points once when the player reaches the Try Zone
+// Score 10 points and advance the level once when the player reaches the Try Zone
 function checkTryZone() {
-  if (hasScoredTry) {
+  if (hasScoredTry || gameWon) {
     return;
   }
 
   const reachedTryZone = player.y - player.radius <= tryZone.y + tryZone.height;
-  if (reachedTryZone) {
-    hasScoredTry = true;
-    score += 10;
-    updateHud();
-  }
-}
-
-// Display a celebration message after a try is scored
-function drawTryMessage() {
-  if (!hasScoredTry) {
+  if (!reachedTryZone) {
     return;
   }
 
-  const message = "TRY SCORED!";
-  const boxWidth = 240;
-  const boxHeight = 44;
-  const boxX = (canvas.width - boxWidth) / 2;
-  const boxY = tryZone.y + tryZone.height + 16;
+  hasScoredTry = true;
+  score += 10;
+  tryMessageUntil = Date.now() + 2200;
 
-  ctx.save();
-  ctx.fillStyle = "rgba(20, 20, 20, 0.88)";
-  ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+  if (level < maxLevel) {
+    level += 1;
+    levelBannerText = `LEVEL ${level}!`;
+    levelBannerUntil = Date.now() + 2200;
+    applyLevelDifficulty(level);
+    resetPlayerPosition();
+    hasScoredTry = false;
+  } else {
+    gameWon = true;
+    levelBannerText = "YOU WIN!";
+  }
 
-  ctx.strokeStyle = "#ffd54f";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+  updateHud();
+}
 
-  ctx.fillStyle = "#ffd54f";
-  ctx.font = "bold 20px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(message, canvas.width / 2, boxY + boxHeight / 2);
-  ctx.restore();
+// Display try scored, level-up, and win messages
+function drawTryMessage() {
+  const now = Date.now();
+  const showTryBanner = gameWon || now < tryMessageUntil;
+  const showLevelBanner = gameWon || now < levelBannerUntil;
+
+  if (showTryBanner) {
+    drawStatusBanner("TRY SCORED!", tryZone.y + tryZone.height + 16, 240, 44, "#ffd54f", "#ffd54f", 20);
+  }
+
+  if (showLevelBanner && levelBannerText) {
+    const borderColor = gameWon ? "#66bb6a" : "#4fc3f7";
+    const textColor = gameWon ? "#66bb6a" : "#ffffff";
+    drawStatusBanner(levelBannerText, tryZone.y + tryZone.height + 68, 240, 42, borderColor, textColor, 20);
+  }
 }
 
 // Render the rugby field
@@ -619,4 +660,5 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
+applyLevelDifficulty(level);
 gameLoop();
