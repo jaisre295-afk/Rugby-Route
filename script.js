@@ -363,6 +363,76 @@ function drawRoutes() {
   }
 }
 
+// Three stationary defenders positioned above the player on the field
+const defenders = [
+  {
+    x: fieldX + fieldWidth * 0.3,
+    y: fieldY + 190,
+    radius: 16,
+    jerseyColor: "#d32f2f",
+    stripeColor: "#ffcdd2",
+    skinColor: "#f1c27d",
+  },
+  {
+    x: fieldX + fieldWidth * 0.5,
+    y: fieldY + 140,
+    radius: 16,
+    jerseyColor: "#7b1fa2",
+    stripeColor: "#e1bee7",
+    skinColor: "#e0ac69",
+  },
+  {
+    x: fieldX + fieldWidth * 0.7,
+    y: fieldY + 190,
+    radius: 16,
+    jerseyColor: "#263238",
+    stripeColor: "#cfd8dc",
+    skinColor: "#c68642",
+  },
+];
+
+// Draw a single stationary defender using simple shapes
+function drawDefender(defender) {
+  const { x, y, radius, jerseyColor, stripeColor, skinColor } = defender;
+
+  ctx.save();
+
+  // Defender shoulders / jersey body
+  ctx.fillStyle = jerseyColor;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Defender shoulder stripe
+  ctx.strokeStyle = stripeColor;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x - radius + 4, y);
+  ctx.lineTo(x + radius - 4, y);
+  ctx.stroke();
+
+  // Defender head
+  ctx.fillStyle = skinColor;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y + 2, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// Draw all stationary defenders
+function drawDefenders() {
+  for (const defender of defenders) {
+    drawDefender(defender);
+  }
+}
+
 // Render the rugby field
 function drawRugbyField() {
   drawGrass();
@@ -376,6 +446,7 @@ function gameLoop() {
   updatePlayer();
   drawRugbyField();
   drawRoutes();
+  drawDefenders();
   drawPlayer();
   requestAnimationFrame(gameLoop);
 }
