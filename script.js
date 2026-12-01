@@ -11,6 +11,7 @@ let level = 1;
 const maxLevel = 5;
 let timeLeft = 60;
 let gameWon = false;
+let isGameOver = false;
 
 function updateHud() {
   scoreValueEl.textContent = score;
@@ -18,9 +19,14 @@ function updateHud() {
   timerValueEl.textContent = timeLeft;
 }
 
-// Count down the timer once every second (stops at 0 without win/lose states)
+// Count down the timer once every second and stop on game over or 0
 updateHud();
 const timerIntervalId = setInterval(() => {
+  if (isGameOver || gameWon) {
+    clearInterval(timerIntervalId);
+    return;
+  }
+
   if (timeLeft > 0) {
     timeLeft -= 1;
     updateHud();
@@ -227,6 +233,10 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 
+  if (isGameOver) {
+    return;
+  }
+
   // Select a running route using Left, Up, or Right arrow keys
   if (event.key === "ArrowLeft") {
     selectedRoute = "left";
@@ -265,6 +275,10 @@ function clampPlayerToField() {
 
 // Update player position and keep the player (and ball) inside the field boundaries
 function updatePlayer() {
+  if (isGameOver) {
+    return;
+  }
+
   let moveX = 0;
   let moveY = 0;
 
@@ -536,6 +550,23 @@ function drawDefenders() {
 // Tracks whether the player is currently touching a defender
 let isBlockedByDefender = false;
 
+// End the game when the player collides with a defender
+function triggerGameOver() {
+  if (isGameOver || gameWon) {
+    return;
+  }
+
+  isGameOver = true;
+  clearInterval(timerIntervalId);
+}
+
+// Keep defenders stationary and stop any defender updates after game over
+function updateDefenders() {
+  if (isGameOver) {
+    return;
+  }
+}
+
 // Check collision between the player and each defender, preventing pass-through
 function handleDefenderCollisions() {
   isBlockedByDefender = false;
@@ -557,6 +588,8 @@ function handleDefenderCollisions() {
         player.x = defender.x + normalX * minDistance;
         player.y = defender.y + normalY * minDistance;
       }
+
+      triggerGameOver();
     } else if (distance <= minDistance + 0.5) {
       isBlockedByDefender = true;
     }
@@ -594,7 +627,7 @@ function drawBlockedMessage() {
 
 // Score 10 points and advance the level once when the player reaches the Try Zone
 function checkTryZone() {
-  if (hasScoredTry || gameWon) {
+  if (hasScoredTry || gameWon || isGameOver) {
     return;
   }
 
@@ -639,6 +672,55 @@ function drawTryMessage() {
   }
 }
 
+// Display a clear Game Over overlay over the existing game
+function drawGameOverScreen() {
+  if (!isGameOver) {
+    return;
+  }
+
+  const boxWidth = 380;
+  const boxHeight = 195;
+  const boxX = (canvas.width - boxWidth) / 2;
+  const boxY = (canvas.height - boxHeight) / 2;
+  const centerX = canvas.width / 2;
+
+  ctx.save();
+
+  // Dim the field behind the Game Over card
+  ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Game Over card
+  ctx.fillStyle = "#18241c";
+  ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.strokeStyle = "#ef5350";
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+  // Title and stats
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.fillStyle = "#ef5350";
+  ctx.font = "bold 34px system-ui, sans-serif";
+  ctx.fillText("GAME OVER!", centerX, boxY + 46);
+
+  ctx.fillStyle = "#cfd8dc";
+  ctx.font = "600 16px system-ui, sans-serif";
+  ctx.fillText("Defender Blocked You!", centerX, boxY + 86);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillText(`Final Score: ${score}`, centerX, boxY + 126);
+
+  ctx.fillStyle = "#ffd54f";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.fillText(`Current Level: ${level}`, centerX, boxY + 160);
+
+  ctx.restore();
+}
+
 // Render the rugby field
 function drawRugbyField() {
   drawGrass();
@@ -651,12 +733,14 @@ function drawRugbyField() {
 function gameLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   updatePlayer();
+  updateDefenders();
   drawRugbyField();
   drawRoutes();
   drawDefenders();
   drawPlayer();
   drawBlockedMessage();
   drawTryMessage();
+  drawGameOverScreen();
   requestAnimationFrame(gameLoop);
 }
 
