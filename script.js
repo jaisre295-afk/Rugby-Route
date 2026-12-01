@@ -22,9 +22,9 @@ const winPlayAgainBtn = document.getElementById("winPlayAgainBtn");
 const winMenuBtn = document.getElementById("winMenuBtn");
 
 const difficultySettings = {
-  easy: { label: "Easy", defenderSpeed: 1.2, radiusOffset: -2, spreadOffset: 0.02 },
-  medium: { label: "Medium", defenderSpeed: 2.3, radiusOffset: 0, spreadOffset: 0 },
-  hard: { label: "Hard", defenderSpeed: 3.5, radiusOffset: 2, spreadOffset: -0.02 },
+  easy: { label: "Easy", defenderSpeed: 1.2, obstacleSpeed: 1.3, radiusOffset: -2, spreadOffset: 0.02 },
+  medium: { label: "Medium", defenderSpeed: 2.3, obstacleSpeed: 2.2, radiusOffset: 0, spreadOffset: 0 },
+  hard: { label: "Hard", defenderSpeed: 3.5, obstacleSpeed: 3.3, radiusOffset: 2, spreadOffset: -0.02 },
 };
 
 let selectedDifficulty = "medium";
@@ -764,6 +764,13 @@ function updatePlayer() {
 
   clampPlayerToField();
   handleDefenderCollisions();
+  if (isGameOver) {
+    return;
+  }
+  handleObstacleCollisions();
+  if (isGameOver) {
+    return;
+  }
   clampPlayerToField();
   checkCoinCollection();
   checkBallCollection();
@@ -1018,6 +1025,7 @@ function selectDifficulty(difficulty) {
   }
 
   applyLevelDifficulty(level);
+  spawnObstaclesForLevel(level);
   updateHud();
 }
 
@@ -1037,6 +1045,7 @@ function startGame() {
   winActions.hidden = true;
   clearActiveButtonFocus();
   applyLevelDifficulty(level);
+  spawnObstaclesForLevel(level);
   setRandomBallDirection();
   resetGoldenTryZone(level);
   updateHud();
@@ -1088,8 +1097,276 @@ function drawDefenders() {
   }
 }
 
-// Tracks whether the player is currently touching a defender
+// Tracks whether the player is currently touching a defender or obstacle
 let isBlockedByDefender = false;
+let gameOverReason = "Defender Blocked You!";
+
+// Moving obstacles (tackle bags, cones, hurdles) and dodge visual effects
+let obstacles = [];
+let dodgeEffects = [];
+
+const obstacleBlueprints = [
+  { type: "tackleBag", width: 34, height: 24 },
+  { type: "cone", width: 24, height: 26 },
+  { type: "hurdle", width: 44, height: 18 },
+];
+
+// Spawn horizontal and vertical moving obstacles scaled to the current level and difficulty
+function spawnObstaclesForLevel(currentLevel) {
+  const settings = difficultySettings[selectedDifficulty];
+  const step = currentLevel - 1;
+  const obstacleCount = currentLevel; // Level 1: 1 obstacle up to Level 5: 5 obstacles
+  const speed = settings.obstacleSpeed + step * 0.35;
+
+  obstacles = [];
+  dodgeEffects = [];
+
+  for (let i = 0; i < obstacleCount; i++) {
+    const blueprint = obstacleBlueprints[i % obstacleBlueprints.length];
+    const axis = i % 2 === 0 ? "horizontal" : "vertical";
+    const minX = fieldX + 22;
+    const maxX = fieldX + fieldWidth - blueprint.width - 22;
+    const minY = tryZone.y + tryZone.height + 24;
+    const maxY = fieldY + fieldHeight - blueprint.height - 85;
+
+    let x;
+    let y;
+    let vx = 0;
+    let vy = 0;
+
+    if (axis === "horizontal") {
+      const rowFraction = (i + 1) / (obstacleCount + 1);
+      y = minY + 30 + rowFraction * Math.max(40, maxY - minY - 40);
+      x = i % 4 === 0 ? minX + 40 : maxX - 40;
+      vx = (i % 4 === 0 ? 1 : -1) * speed;
+    } else {
+      // Keep vertical obstacles offset from the bottom-center player spawn
+      const laneOffset = i % 4 === 1 ? 0.24 : 0.76;
+      x = Math.max(minX, Math.min(maxX, fieldX + fieldWidth * laneOffset - blueprint.width / 2));
+      y = minY + 25;
+      vy = speed;
+    }
+
+    obstacles.push({
+      type: blueprint.type,
+      width: blueprint.width,
+      height: blueprint.height,
+      x,
+      y,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      axis,
+      vx,
+      vy,
+      wasNear: false,
+      passedUp: false,
+      lastDodgeAt: 0,
+      dodgeFlashUntil: 0,
+    });
+  }
+}
+
+// Create a brief visual ring + floating text when the player avoids an obstacle
+function spawnDodgeEffect(x, y) {
+  dodgeEffects.push({
+    x,
+    y: y - 10,
+    text: "DODGED!",
+    createdAt: Date.now(),
+    duration: 750,
+  });
+}
+
+// Move obstacles continuously horizontally or vertically within field boundaries
+function updateObstacles() {
+  if (!isGameStarted || isGameOver || gameWon) {
+    return;
+  }
+
+  for (const obstacle of obstacles) {
+    obstacle.x += obstacle.vx;
+    obstacle.y += obstacle.vy;
+
+    if (obstacle.x <= obstacle.minX) {
+      obstacle.x = obstacle.minX;
+      obstacle.vx = Math.abs(obstacle.vx);
+    } else if (obstacle.x >= obstacle.maxX) {
+      obstacle.x = obstacle.maxX;
+      obstacle.vx = -Math.abs(obstacle.vx);
+    }
+
+    if (obstacle.y <= obstacle.minY) {
+      obstacle.y = obstacle.minY;
+      obstacle.vy = Math.abs(obstacle.vy);
+    } else if (obstacle.y >= obstacle.maxY) {
+      obstacle.y = obstacle.maxY;
+      obstacle.vy = -Math.abs(obstacle.vy);
+    }
+  }
+}
+
+// Check player collisions against moving obstacles and trigger dodge effects on clean avoids
+function handleObstacleCollisions() {
+  const now = Date.now();
+
+  for (const obstacle of obstacles) {
+    const closestX = Math.max(obstacle.x, Math.min(player.x, obstacle.x + obstacle.width));
+    const closestY = Math.max(obstacle.y, Math.min(player.y, obstacle.y + obstacle.height));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance < player.radius) {
+      isBlockedByDefender = true;
+      gameOverReason = "Hit a Moving Obstacle!";
+
+      if (distance === 0) {
+        player.y = obstacle.y + obstacle.height + player.radius;
+      } else {
+        const normalX = dx / distance;
+        const normalY = dy / distance;
+        player.x = closestX + normalX * player.radius;
+        player.y = closestY + normalY * player.radius;
+      }
+
+      if (!isGameOver && !gameWon) {
+        playCollisionSound();
+      }
+      triggerGameOver();
+      return;
+    }
+
+    // Track near-miss or clean upward pass to trigger an avoid visual effect
+    const edgeGap = distance - player.radius;
+    const canTriggerDodge = now - obstacle.lastDodgeAt > 900;
+
+    if (edgeGap < 36) {
+      obstacle.wasNear = true;
+    } else if (obstacle.wasNear && edgeGap > 50 && canTriggerDodge) {
+      obstacle.wasNear = false;
+      obstacle.lastDodgeAt = now;
+      obstacle.dodgeFlashUntil = now + 450;
+      spawnDodgeEffect(player.x, player.y);
+    }
+
+    if (
+      obstacle.axis === "horizontal" &&
+      !obstacle.passedUp &&
+      player.y + player.radius < obstacle.y &&
+      Math.abs(player.x - (obstacle.x + obstacle.width / 2)) < obstacle.width + 65 &&
+      canTriggerDodge
+    ) {
+      obstacle.passedUp = true;
+      obstacle.lastDodgeAt = now;
+      obstacle.dodgeFlashUntil = now + 450;
+      spawnDodgeEffect(player.x, player.y);
+    }
+  }
+}
+
+// Draw each moving obstacle type (tackle bag, cone, or hurdle)
+function drawObstacles() {
+  const now = Date.now();
+
+  for (const obstacle of obstacles) {
+    const { x, y, width, height, type, dodgeFlashUntil } = obstacle;
+    const isDodged = now < dodgeFlashUntil;
+
+    ctx.save();
+
+    if (isDodged) {
+      ctx.strokeStyle = "#69f0ae";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x - 4, y - 4, width + 8, height + 8);
+    }
+
+    if (type === "tackleBag") {
+      ctx.fillStyle = "#0277bd";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeRect(x, y, width, height);
+
+      ctx.fillStyle = "#ffd54f";
+      ctx.fillRect(x + 5, y + height / 2 - 3, width - 10, 6);
+    } else if (type === "cone") {
+      // Base plate
+      ctx.fillStyle = "#e65100";
+      ctx.fillRect(x, y + height - 5, width, 5);
+
+      // Cone triangle body
+      ctx.fillStyle = "#ff6d00";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x + width / 2, y);
+      ctx.lineTo(x + width - 2, y + height - 5);
+      ctx.lineTo(x + 2, y + height - 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // White reflective band
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y + height * 0.55);
+      ctx.lineTo(x + width - 6, y + height * 0.55);
+      ctx.stroke();
+    } else {
+      // Training hurdle posts and striped bar
+      ctx.fillStyle = "#37474f";
+      ctx.fillRect(x, y, 6, height);
+      ctx.fillRect(x + width - 6, y, 6, height);
+
+      ctx.fillStyle = "#e53935";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(x + 4, y + 3, width - 8, height - 6);
+      ctx.strokeRect(x + 4, y + 3, width - 8, height - 6);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x + width / 2 - 5, y + 4, 10, height - 8);
+    }
+
+    ctx.restore();
+  }
+}
+
+// Draw expanding ring and floating text effects when avoiding obstacles
+function drawDodgeEffects() {
+  const now = Date.now();
+  dodgeEffects = dodgeEffects.filter((effect) => now - effect.createdAt < effect.duration);
+
+  for (const effect of dodgeEffects) {
+    const progress = (now - effect.createdAt) / effect.duration;
+    const alpha = 1 - progress;
+    const ringRadius = 18 + progress * 26;
+    const textY = effect.y - progress * 24;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.strokeStyle = "#69f0ae";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(effect.x, effect.y, ringRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+    ctx.strokeText(effect.text, effect.x, textY);
+    ctx.fillStyle = "#69f0ae";
+    ctx.fillText(effect.text, effect.x, textY);
+
+    ctx.restore();
+  }
+}
 
 // End the game when the player collides with a defender
 function triggerGameOver() {
@@ -1120,6 +1397,7 @@ function resetGameState() {
   goldenBonusMessageUntil = 0;
   lastTryWasGolden = false;
   isBlockedByDefender = false;
+  gameOverReason = "Defender Blocked You!";
   selectedRoute = null;
 
   keys.up = false;
@@ -1129,6 +1407,7 @@ function resetGameState() {
 
   resetPlayerPosition();
   applyLevelDifficulty(level);
+  spawnObstaclesForLevel(level);
   resetBall();
   spawnCoinsForLevel(level);
   resetGoldenTryZone(level);
@@ -1204,6 +1483,7 @@ function handleDefenderCollisions() {
 
     if (distance < minDistance) {
       isBlockedByDefender = true;
+      gameOverReason = "Defender Blocked You!";
 
       if (distance === 0) {
         player.y = defender.y + minDistance;
@@ -1218,6 +1498,7 @@ function handleDefenderCollisions() {
         playCollisionSound();
       }
       triggerGameOver();
+      return;
     } else if (distance <= minDistance + 0.5) {
       isBlockedByDefender = true;
     }
@@ -1250,7 +1531,7 @@ function drawBlockedMessage() {
     return;
   }
 
-  drawStatusBanner("Defender Blocked You!", fieldY + 18, 270, 40, "#ef5350", "#ffffff", 18);
+  drawStatusBanner(gameOverReason, fieldY + 18, 285, 40, "#ef5350", "#ffffff", 18);
 }
 
 // Score 10 points and advance the level once when the player reaches the Try Zone
@@ -1288,6 +1569,7 @@ function checkTryZone() {
     levelBannerText = `LEVEL ${level}!`;
     levelBannerUntil = Date.now() + 2200;
     applyLevelDifficulty(level);
+    spawnObstaclesForLevel(level);
     resetPlayerPosition();
     resetBall();
     spawnCoinsForLevel(level);
@@ -1367,7 +1649,7 @@ function drawGameOverScreen() {
 
   ctx.fillStyle = "#cfd8dc";
   ctx.font = "600 16px system-ui, sans-serif";
-  ctx.fillText("Defender Blocked You!", centerX, boxY + 80);
+  ctx.fillText(gameOverReason, centerX, boxY + 80);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 20px system-ui, sans-serif";
@@ -1393,6 +1675,7 @@ function drawRugbyField() {
 function gameLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   updateDefenders();
+  updateObstacles();
   updateGoldenTryZone();
   updateBall();
   updatePlayer();
@@ -1400,8 +1683,10 @@ function gameLoop() {
   drawRoutes();
   drawCoins();
   drawBall();
+  drawObstacles();
   drawDefenders();
   drawPlayer();
+  drawDodgeEffects();
   drawBlockedMessage();
   drawTryMessage();
   drawGameOverScreen();
@@ -1409,6 +1694,7 @@ function gameLoop() {
 }
 
 applyLevelDifficulty(level);
+spawnObstaclesForLevel(level);
 resetBall();
 spawnCoinsForLevel(level);
 resetGoldenTryZone(level);
