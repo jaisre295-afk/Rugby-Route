@@ -138,6 +138,12 @@ function playTryScoredSound(isWin) {
   }
 }
 
+// Bright double chime when collecting the moving rugby ball
+function playBallPickupSound() {
+  playTone({ frequency: 660, duration: 0.07, type: "triangle", volume: 0.13, delay: 0 });
+  playTone({ frequency: 880, duration: 0.1, type: "triangle", volume: 0.15, delay: 0.06 });
+}
+
 // Short tackle thud when colliding with a defender
 function playCollisionSound() {
   playTone({ frequency: 180, endFrequency: 65, duration: 0.12, type: "sawtooth", volume: 0.14 });
@@ -182,6 +188,150 @@ let hasScoredTry = false;
 let tryMessageUntil = 0;
 let levelBannerText = "";
 let levelBannerUntil = 0;
+let needBallMessageUntil = 0;
+let ballCollectedMessageUntil = 0;
+
+// Dynamic rugby ball that moves randomly across the playable field
+const ball = {
+  x: fieldX + fieldWidth / 2,
+  y: fieldY + fieldHeight * 0.62,
+  radius: 12,
+  speed: 2.1,
+  vx: 0,
+  vy: 0,
+  collected: false,
+  nextDirectionChangeAt: 0,
+};
+
+function setRandomBallDirection() {
+  const angle = Math.random() * Math.PI * 2;
+  ball.vx = Math.cos(angle) * ball.speed;
+  ball.vy = Math.sin(angle) * ball.speed;
+  ball.nextDirectionChangeAt = Date.now() + 1000 + Math.random() * 1200;
+}
+
+// Spawn the loose rugby ball in a fair playable midfield spot
+function resetBall() {
+  ball.collected = false;
+  const minSpawnX = fieldX + 70;
+  const maxSpawnX = fieldX + fieldWidth - 70;
+  const minSpawnY = tryZone.y + tryZone.height + 90;
+  const maxSpawnY = fieldY + fieldHeight - 120;
+
+  let spawnX = fieldX + fieldWidth / 2;
+  let spawnY = fieldY + fieldHeight * 0.62;
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const candidateX = minSpawnX + Math.random() * (maxSpawnX - minSpawnX);
+    const candidateY = minSpawnY + Math.random() * (maxSpawnY - minSpawnY);
+    const farFromPlayer = Math.hypot(candidateX - player.x, candidateY - player.y) > 85;
+    const farFromDefenders = defenders.every(
+      (defender) => Math.hypot(candidateX - defender.x, candidateY - defender.y) > defender.radius + ball.radius + 30
+    );
+
+    if (farFromPlayer && farFromDefenders) {
+      spawnX = candidateX;
+      spawnY = candidateY;
+      break;
+    }
+  }
+
+  ball.x = spawnX;
+  ball.y = spawnY;
+  setRandomBallDirection();
+}
+
+// Move the rugby ball randomly within the field boundaries while uncollected
+function updateBall() {
+  if (!isGameStarted || isGameOver || gameWon || ball.collected) {
+    return;
+  }
+
+  if (Date.now() >= ball.nextDirectionChangeAt) {
+    setRandomBallDirection();
+  }
+
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  const minX = fieldX + ball.radius + 14;
+  const maxX = fieldX + fieldWidth - ball.radius - 14;
+  const minY = tryZone.y + tryZone.height + ball.radius + 14;
+  const maxY = fieldY + fieldHeight - ball.radius - 14;
+
+  if (ball.x <= minX) {
+    ball.x = minX;
+    ball.vx = Math.abs(ball.vx);
+  } else if (ball.x >= maxX) {
+    ball.x = maxX;
+    ball.vx = -Math.abs(ball.vx);
+  }
+
+  if (ball.y <= minY) {
+    ball.y = minY;
+    ball.vy = Math.abs(ball.vy);
+  } else if (ball.y >= maxY) {
+    ball.y = maxY;
+    ball.vy = -Math.abs(ball.vy);
+  }
+}
+
+// Let the player collect the moving rugby ball on contact
+function checkBallCollection() {
+  if (ball.collected) {
+    return;
+  }
+
+  const distance = Math.hypot(player.x - ball.x, player.y - ball.y);
+  if (distance <= player.radius + ball.radius) {
+    ball.collected = true;
+    needBallMessageUntil = 0;
+    ballCollectedMessageUntil = Date.now() + 1500;
+    playBallPickupSound();
+  }
+}
+
+// Draw the loose moving rugby ball on the field until collected
+function drawBall() {
+  if (ball.collected) {
+    return;
+  }
+
+  ctx.save();
+
+  // Highlight ring so the moving ball is easy to spot
+  ctx.strokeStyle = "rgba(255, 213, 79, 0.85)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.radius + 5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Brown oval rugby ball with white outline
+  ctx.translate(ball.x, ball.y);
+  ctx.rotate(-0.35);
+
+  ctx.fillStyle = player.ballColor;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Simple rugby ball laces
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -5);
+  ctx.lineTo(0, 5);
+  ctx.moveTo(-3, -2);
+  ctx.lineTo(3, -2);
+  ctx.moveTo(-3, 2);
+  ctx.lineTo(3, 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
 
 // Draw the Try Zone at the top end of the field
 function drawTryZone() {
@@ -417,6 +567,7 @@ function updatePlayer() {
   clampPlayerToField();
   handleDefenderCollisions();
   clampPlayerToField();
+  checkBallCollection();
   checkTryZone();
 
   if (isMoving && !isGameOver) {
@@ -463,14 +614,16 @@ function drawPlayer() {
   ctx.fill();
   ctx.stroke();
 
-  // Oval rugby ball tucked under the right arm (moves with player.x and player.y)
-  ctx.fillStyle = ballColor;
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.ellipse(x + radius - 2, y - 4, 5, 8, -0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  // Oval rugby ball tucked under the right arm once collected
+  if (ball.collected) {
+    ctx.fillStyle = ballColor;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x + radius - 2, y - 4, 5, 8, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
@@ -571,35 +724,20 @@ function drawRoutes() {
   }
 }
 
-// Three stationary defenders positioned above the player on the field
-const defenders = [
-  {
-    x: fieldX + fieldWidth * 0.3,
-    y: fieldY + 190,
-    radius: 16,
-    jerseyColor: "#d32f2f",
-    stripeColor: "#ffcdd2",
-    skinColor: "#f1c27d",
-  },
-  {
-    x: fieldX + fieldWidth * 0.5,
-    y: fieldY + 140,
-    radius: 16,
-    jerseyColor: "#7b1fa2",
-    stripeColor: "#e1bee7",
-    skinColor: "#e0ac69",
-  },
-  {
-    x: fieldX + fieldWidth * 0.7,
-    y: fieldY + 190,
-    radius: 16,
-    jerseyColor: "#263238",
-    stripeColor: "#cfd8dc",
-    skinColor: "#c68642",
-  },
+// Color styles used as the number of defenders scales up with each level
+const defenderStyles = [
+  { jerseyColor: "#d32f2f", stripeColor: "#ffcdd2", skinColor: "#f1c27d" },
+  { jerseyColor: "#7b1fa2", stripeColor: "#e1bee7", skinColor: "#e0ac69" },
+  { jerseyColor: "#263238", stripeColor: "#cfd8dc", skinColor: "#c68642" },
+  { jerseyColor: "#00796b", stripeColor: "#b2dfdb", skinColor: "#f1c27d" },
+  { jerseyColor: "#e65100", stripeColor: "#ffe0b2", skinColor: "#e0ac69" },
+  { jerseyColor: "#283593", stripeColor: "#c5cae9", skinColor: "#c68642" },
 ];
 
-// Draw a single stationary defender using simple shapes
+// Active defenders for the current level
+let defenders = [];
+
+// Draw a single defender using simple shapes
 function drawDefender(defender) {
   const { x, y, radius, jerseyColor, stripeColor, skinColor } = defender;
 
@@ -634,41 +772,39 @@ function drawDefender(defender) {
   ctx.restore();
 }
 
-// Update defender positions, size, and patrol speed for the current level and difficulty
+// Build defenders and scale count, size, and speed for the current level and difficulty
 function applyLevelDifficulty(currentLevel) {
   const settings = difficultySettings[selectedDifficulty];
   const step = currentLevel - 1;
-  const spread = Math.max(0.08, 0.2 - step * 0.02 + settings.spreadOffset);
-  const flankY = fieldY + 195 - step * 3;
-  const centerY = fieldY + 135 - step * 5;
-  const defenderRadius = Math.max(12, 16 + step * 3 + settings.radiusOffset);
-  const defenderSpeed = settings.defenderSpeed + step * 0.25;
-  const leftEdge = fieldX + defenderRadius + 8;
-  const rightEdge = fieldX + fieldWidth - defenderRadius - 8;
+  const defenderCount = 1 + currentLevel; // Level 1: 2 defenders up to Level 5: 6 defenders
+  const defenderRadius = Math.max(13, 14 + step + settings.radiusOffset);
+  const defenderSpeed = settings.defenderSpeed + step * 0.35;
+  const leftEdge = fieldX + defenderRadius + 10;
+  const rightEdge = fieldX + fieldWidth - defenderRadius - 10;
+  const topRowY = tryZone.y + tryZone.height + 42;
+  const bottomRowY = fieldY + 285;
 
-  defenders[0].x = fieldX + fieldWidth * (0.5 - spread);
-  defenders[0].y = flankY;
-  defenders[0].radius = defenderRadius;
-  defenders[0].speed = defenderSpeed;
-  defenders[0].direction = -1;
-  defenders[0].minX = leftEdge;
-  defenders[0].maxX = halfwayX - defenderRadius - 4;
+  defenders = [];
 
-  defenders[1].x = fieldX + fieldWidth * 0.5;
-  defenders[1].y = centerY;
-  defenders[1].radius = defenderRadius;
-  defenders[1].speed = defenderSpeed;
-  defenders[1].direction = 1;
-  defenders[1].minX = leftEdge;
-  defenders[1].maxX = rightEdge;
+  for (let i = 0; i < defenderCount; i++) {
+    const style = defenderStyles[i % defenderStyles.length];
+    const rowRatio = defenderCount === 1 ? 0.5 : i / (defenderCount - 1);
+    const y = topRowY + rowRatio * (bottomRowY - topRowY);
+    const xRatio = (i + 1) / (defenderCount + 1);
 
-  defenders[2].x = fieldX + fieldWidth * (0.5 + spread);
-  defenders[2].y = flankY;
-  defenders[2].radius = defenderRadius;
-  defenders[2].speed = defenderSpeed;
-  defenders[2].direction = 1;
-  defenders[2].minX = halfwayX + defenderRadius + 4;
-  defenders[2].maxX = rightEdge;
+    defenders.push({
+      x: fieldX + fieldWidth * xRatio,
+      y,
+      radius: defenderRadius,
+      speed: defenderSpeed,
+      direction: i % 2 === 0 ? -1 : 1,
+      minX: leftEdge,
+      maxX: rightEdge,
+      jerseyColor: style.jerseyColor,
+      stripeColor: style.stripeColor,
+      skinColor: style.skinColor,
+    });
+  }
 }
 
 // Select difficulty before starting the game
@@ -777,6 +913,8 @@ function resetGameState() {
   tryMessageUntil = 0;
   levelBannerText = "";
   levelBannerUntil = 0;
+  needBallMessageUntil = 0;
+  ballCollectedMessageUntil = 0;
   isBlockedByDefender = false;
   selectedRoute = null;
 
@@ -787,6 +925,7 @@ function resetGameState() {
 
   resetPlayerPosition();
   applyLevelDifficulty(level);
+  resetBall();
   gameOverActions.hidden = true;
   winActions.hidden = true;
   updateHud();
@@ -919,6 +1058,11 @@ function checkTryZone() {
     return;
   }
 
+  if (!ball.collected) {
+    needBallMessageUntil = Date.now() + 1400;
+    return;
+  }
+
   hasScoredTry = true;
   score += 10;
   tryMessageUntil = Date.now() + 2200;
@@ -930,6 +1074,7 @@ function checkTryZone() {
     levelBannerUntil = Date.now() + 2200;
     applyLevelDifficulty(level);
     resetPlayerPosition();
+    resetBall();
     hasScoredTry = false;
   } else {
     gameWon = true;
@@ -940,7 +1085,7 @@ function checkTryZone() {
   updateHud();
 }
 
-// Display try scored, level-up, and win messages
+// Display try scored, level-up, ball prompt, and win messages
 function drawTryMessage() {
   const now = Date.now();
   const showTryBanner = gameWon || now < tryMessageUntil;
@@ -954,6 +1099,12 @@ function drawTryMessage() {
     const borderColor = gameWon ? "#66bb6a" : "#4fc3f7";
     const textColor = gameWon ? "#66bb6a" : "#ffffff";
     drawStatusBanner(levelBannerText, tryZone.y + tryZone.height + 68, 240, 42, borderColor, textColor, 20);
+  }
+
+  if (!isGameOver && !gameWon && now < needBallMessageUntil) {
+    drawStatusBanner("Collect the Ball First!", tryZone.y + tryZone.height + 16, 270, 40, "#ff9800", "#ffffff", 17);
+  } else if (!isGameOver && !gameWon && now < ballCollectedMessageUntil && !showTryBanner) {
+    drawStatusBanner("Ball Collected! Head to Try Zone!", tryZone.y + tryZone.height + 16, 330, 38, "#66bb6a", "#ffffff", 16);
   }
 }
 
@@ -1018,9 +1169,11 @@ function drawRugbyField() {
 function gameLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   updateDefenders();
+  updateBall();
   updatePlayer();
   drawRugbyField();
   drawRoutes();
+  drawBall();
   drawDefenders();
   drawPlayer();
   drawBlockedMessage();
@@ -1030,4 +1183,5 @@ function gameLoop() {
 }
 
 applyLevelDifficulty(level);
+resetBall();
 gameLoop();
