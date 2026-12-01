@@ -56,6 +56,92 @@ function startTimer() {
 // Initialize HUD values before starting the game
 updateHud();
 
+// Web Audio API sound effect helpers (no external audio files required)
+let audioCtx = null;
+let lastMoveSoundTime = 0;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      return null;
+    }
+    audioCtx = new AudioContextClass();
+  }
+
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+
+  return audioCtx;
+}
+
+// Play a single synthesized tone with smooth fade-out
+function playTone({ frequency, endFrequency = frequency, duration = 0.1, type = "sine", volume = 0.12, delay = 0 }) {
+  const ctxAudio = getAudioContext();
+  if (!ctxAudio) {
+    return;
+  }
+
+  const startTime = ctxAudio.currentTime + delay;
+  const oscillator = ctxAudio.createOscillator();
+  const gainNode = ctxAudio.createGain();
+
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  if (endFrequency !== frequency) {
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, endFrequency), startTime + duration);
+  }
+
+  gainNode.gain.setValueAtTime(volume, startTime);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+  oscillator.connect(gainNode);
+  gainNode.connect(ctxAudio.destination);
+
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration);
+}
+
+// Crisp click sound for UI buttons
+function playButtonClickSound() {
+  playTone({ frequency: 620, endFrequency: 420, duration: 0.06, type: "triangle", volume: 0.12 });
+}
+
+// Soft throttled footstep sound while the player is moving
+function playMoveSound() {
+  const now = Date.now();
+  if (now - lastMoveSoundTime < 180) {
+    return;
+  }
+
+  lastMoveSoundTime = now;
+  playTone({ frequency: 160, endFrequency: 95, duration: 0.055, type: "sine", volume: 0.07 });
+}
+
+// Cheerful ascending chime when scoring a try (and winning Level 5)
+function playTryScoredSound(isWin) {
+  playTone({ frequency: 523, duration: 0.1, type: "triangle", volume: 0.14, delay: 0 });
+  playTone({ frequency: 659, duration: 0.1, type: "triangle", volume: 0.14, delay: 0.09 });
+  playTone({ frequency: 784, duration: 0.16, type: "triangle", volume: 0.16, delay: 0.18 });
+
+  if (isWin) {
+    playTone({ frequency: 1046, duration: 0.25, type: "triangle", volume: 0.18, delay: 0.28 });
+  }
+}
+
+// Short tackle thud when colliding with a defender
+function playCollisionSound() {
+  playTone({ frequency: 180, endFrequency: 65, duration: 0.12, type: "sawtooth", volume: 0.14 });
+}
+
+// Descending tones played when the game ends
+function playGameOverSound() {
+  playTone({ frequency: 330, duration: 0.14, type: "sawtooth", volume: 0.11, delay: 0.1 });
+  playTone({ frequency: 247, duration: 0.14, type: "sawtooth", volume: 0.11, delay: 0.24 });
+  playTone({ frequency: 165, duration: 0.28, type: "sawtooth", volume: 0.12, delay: 0.38 });
+}
+
 // Field layout dimensions inside the canvas
 const padding = 30;
 const fieldX = padding;
@@ -315,6 +401,8 @@ function updatePlayer() {
     moveY *= diagonalScale;
   }
 
+  const isMoving = moveX !== 0 || moveY !== 0;
+
   player.x += moveX * player.speed;
   player.y += moveY * player.speed;
 
@@ -322,6 +410,10 @@ function updatePlayer() {
   handleDefenderCollisions();
   clampPlayerToField();
   checkTryZone();
+
+  if (isMoving && !isGameOver) {
+    playMoveSound();
+  }
 }
 
 // Draw the rugby player using simple shapes so they stand out from defenders
@@ -597,11 +689,15 @@ function startGame() {
 
 for (const button of difficultyButtons) {
   button.addEventListener("click", () => {
+    playButtonClickSound();
     selectDifficulty(button.dataset.difficulty);
   });
 }
 
-startGameBtn.addEventListener("click", startGame);
+startGameBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  startGame();
+});
 
 // Move the player back to the starting position at the bottom center
 function resetPlayerPosition() {
@@ -628,6 +724,7 @@ function triggerGameOver() {
   isGameOver = true;
   clearInterval(timerIntervalId);
   playAgainBtn.hidden = false;
+  playGameOverSound();
 }
 
 // Restart the game from the beginning without refreshing the browser
@@ -656,7 +753,10 @@ function restartGame() {
   startTimer();
 }
 
-playAgainBtn.addEventListener("click", restartGame);
+playAgainBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  restartGame();
+});
 
 // Move defenders horizontally according to the selected difficulty and stop after game over
 function updateDefenders() {
@@ -699,6 +799,9 @@ function handleDefenderCollisions() {
         player.y = defender.y + normalY * minDistance;
       }
 
+      if (!isGameOver && !gameWon) {
+        playCollisionSound();
+      }
       triggerGameOver();
     } else if (distance <= minDistance + 0.5) {
       isBlockedByDefender = true;
@@ -749,6 +852,7 @@ function checkTryZone() {
   hasScoredTry = true;
   score += 10;
   tryMessageUntil = Date.now() + 2200;
+  playTryScoredSound(level >= maxLevel);
 
   if (level < maxLevel) {
     level += 1;
