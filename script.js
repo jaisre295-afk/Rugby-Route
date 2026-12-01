@@ -2,38 +2,59 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-// HUD elements and state for score, level, and countdown timer
+// HUD elements and state for score, level, difficulty, and countdown timer
 const scoreValueEl = document.getElementById("scoreValue");
 const levelValueEl = document.getElementById("levelValue");
+const difficultyValueEl = document.getElementById("difficultyValue");
 const timerValueEl = document.getElementById("timerValue");
+const startScreen = document.getElementById("startScreen");
+const startGameBtn = document.getElementById("startGameBtn");
+const difficultyButtons = document.querySelectorAll(".difficulty-btn");
+const playAgainBtn = document.getElementById("playAgainBtn");
+
+const difficultySettings = {
+  easy: { label: "Easy", defenderSpeed: 1.2, radiusOffset: -2, spreadOffset: 0.02 },
+  medium: { label: "Medium", defenderSpeed: 2.3, radiusOffset: 0, spreadOffset: 0 },
+  hard: { label: "Hard", defenderSpeed: 3.5, radiusOffset: 2, spreadOffset: -0.02 },
+};
+
+let selectedDifficulty = "medium";
+let isGameStarted = false;
 let score = 0;
 let level = 1;
 const maxLevel = 5;
 let timeLeft = 60;
 let gameWon = false;
 let isGameOver = false;
+let timerIntervalId = null;
 
 function updateHud() {
   scoreValueEl.textContent = score;
   levelValueEl.textContent = level;
+  difficultyValueEl.textContent = difficultySettings[selectedDifficulty].label;
   timerValueEl.textContent = timeLeft;
 }
 
-// Count down the timer once every second and stop on game over or 0
-updateHud();
-const timerIntervalId = setInterval(() => {
-  if (isGameOver || gameWon) {
-    clearInterval(timerIntervalId);
-    return;
-  }
+// Start or restart the 1-second countdown timer
+function startTimer() {
+  clearInterval(timerIntervalId);
+  timerIntervalId = setInterval(() => {
+    if (!isGameStarted || isGameOver || gameWon) {
+      clearInterval(timerIntervalId);
+      return;
+    }
 
-  if (timeLeft > 0) {
-    timeLeft -= 1;
-    updateHud();
-  } else {
-    clearInterval(timerIntervalId);
-  }
-}, 1000);
+    if (timeLeft > 0) {
+      timeLeft -= 1;
+      updateHud();
+    } else {
+      clearInterval(timerIntervalId);
+    }
+  }, 1000);
+}
+
+// Initialize HUD values before starting the game
+updateHud();
 
 // Field layout dimensions inside the canvas
 const padding = 30;
@@ -233,7 +254,7 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 
-  if (isGameOver) {
+  if (!isGameStarted || isGameOver) {
     return;
   }
 
@@ -275,7 +296,7 @@ function clampPlayerToField() {
 
 // Update player position and keep the player (and ball) inside the field boundaries
 function updatePlayer() {
-  if (isGameOver) {
+  if (!isGameStarted || isGameOver) {
     return;
   }
 
@@ -513,26 +534,74 @@ function drawDefender(defender) {
   ctx.restore();
 }
 
-// Update defender positions and size slightly for each level (1 to 5)
+// Update defender positions, size, and patrol speed for the current level and difficulty
 function applyLevelDifficulty(currentLevel) {
+  const settings = difficultySettings[selectedDifficulty];
   const step = currentLevel - 1;
-  const spread = 0.2 - step * 0.02;
+  const spread = Math.max(0.08, 0.2 - step * 0.02 + settings.spreadOffset);
   const flankY = fieldY + 190 - step * 10;
   const centerY = fieldY + 140 - step * 5;
-  const defenderRadius = 16 + step * 3;
+  const defenderRadius = Math.max(12, 16 + step * 3 + settings.radiusOffset);
+  const defenderSpeed = settings.defenderSpeed + step * 0.25;
+  const leftEdge = fieldX + defenderRadius + 8;
+  const rightEdge = fieldX + fieldWidth - defenderRadius - 8;
 
   defenders[0].x = fieldX + fieldWidth * (0.5 - spread);
   defenders[0].y = flankY;
   defenders[0].radius = defenderRadius;
+  defenders[0].speed = defenderSpeed;
+  defenders[0].direction = -1;
+  defenders[0].minX = leftEdge;
+  defenders[0].maxX = halfwayX - defenderRadius - 4;
 
   defenders[1].x = fieldX + fieldWidth * 0.5;
   defenders[1].y = centerY;
   defenders[1].radius = defenderRadius;
+  defenders[1].speed = defenderSpeed;
+  defenders[1].direction = 1;
+  defenders[1].minX = leftEdge;
+  defenders[1].maxX = rightEdge;
 
   defenders[2].x = fieldX + fieldWidth * (0.5 + spread);
   defenders[2].y = flankY;
   defenders[2].radius = defenderRadius;
+  defenders[2].speed = defenderSpeed;
+  defenders[2].direction = 1;
+  defenders[2].minX = halfwayX + defenderRadius + 4;
+  defenders[2].maxX = rightEdge;
 }
+
+// Select difficulty before starting the game
+function selectDifficulty(difficulty) {
+  if (!difficultySettings[difficulty]) {
+    return;
+  }
+
+  selectedDifficulty = difficulty;
+  for (const button of difficultyButtons) {
+    button.classList.toggle("selected", button.dataset.difficulty === difficulty);
+  }
+
+  applyLevelDifficulty(level);
+  updateHud();
+}
+
+// Begin gameplay once a difficulty has been selected
+function startGame() {
+  isGameStarted = true;
+  startScreen.hidden = true;
+  applyLevelDifficulty(level);
+  updateHud();
+  startTimer();
+}
+
+for (const button of difficultyButtons) {
+  button.addEventListener("click", () => {
+    selectDifficulty(button.dataset.difficulty);
+  });
+}
+
+startGameBtn.addEventListener("click", startGame);
 
 // Move the player back to the starting position at the bottom center
 function resetPlayerPosition() {
@@ -558,12 +627,53 @@ function triggerGameOver() {
 
   isGameOver = true;
   clearInterval(timerIntervalId);
+  playAgainBtn.hidden = false;
 }
 
-// Keep defenders stationary and stop any defender updates after game over
+// Restart the game from the beginning without refreshing the browser
+function restartGame() {
+  score = 0;
+  level = 1;
+  timeLeft = 60;
+  gameWon = false;
+  isGameOver = false;
+  hasScoredTry = false;
+  tryMessageUntil = 0;
+  levelBannerText = "";
+  levelBannerUntil = 0;
+  isBlockedByDefender = false;
+  selectedRoute = null;
+
+  keys.up = false;
+  keys.down = false;
+  keys.left = false;
+  keys.right = false;
+
+  resetPlayerPosition();
+  applyLevelDifficulty(level);
+  playAgainBtn.hidden = true;
+  updateHud();
+  startTimer();
+}
+
+playAgainBtn.addEventListener("click", restartGame);
+
+// Move defenders horizontally according to the selected difficulty and stop after game over
 function updateDefenders() {
-  if (isGameOver) {
+  if (!isGameStarted || isGameOver || gameWon) {
     return;
+  }
+
+  for (const defender of defenders) {
+    defender.x += defender.direction * defender.speed;
+
+    if (defender.x <= defender.minX) {
+      defender.x = defender.minX;
+      defender.direction = 1;
+    } else if (defender.x >= defender.maxX) {
+      defender.x = defender.maxX;
+      defender.direction = -1;
+    }
   }
 }
 
@@ -679,7 +789,7 @@ function drawGameOverScreen() {
   }
 
   const boxWidth = 380;
-  const boxHeight = 195;
+  const boxHeight = 245;
   const boxX = (canvas.width - boxWidth) / 2;
   const boxY = (canvas.height - boxHeight) / 2;
   const centerX = canvas.width / 2;
@@ -704,19 +814,19 @@ function drawGameOverScreen() {
 
   ctx.fillStyle = "#ef5350";
   ctx.font = "bold 34px system-ui, sans-serif";
-  ctx.fillText("GAME OVER!", centerX, boxY + 46);
+  ctx.fillText("GAME OVER!", centerX, boxY + 42);
 
   ctx.fillStyle = "#cfd8dc";
   ctx.font = "600 16px system-ui, sans-serif";
-  ctx.fillText("Defender Blocked You!", centerX, boxY + 86);
+  ctx.fillText("Defender Blocked You!", centerX, boxY + 80);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 20px system-ui, sans-serif";
-  ctx.fillText(`Final Score: ${score}`, centerX, boxY + 126);
+  ctx.fillText(`Final Score: ${score}`, centerX, boxY + 116);
 
   ctx.fillStyle = "#ffd54f";
   ctx.font = "bold 18px system-ui, sans-serif";
-  ctx.fillText(`Current Level: ${level}`, centerX, boxY + 160);
+  ctx.fillText(`Current Level: ${level}`, centerX, boxY + 148);
 
   ctx.restore();
 }
@@ -732,8 +842,8 @@ function drawRugbyField() {
 // Main animation loop for smooth player movement
 function gameLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  updatePlayer();
   updateDefenders();
+  updatePlayer();
   drawRugbyField();
   drawRoutes();
   drawDefenders();
