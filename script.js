@@ -43,6 +43,42 @@ const right22Line = rightTryLine - playableWidth * 0.22;
 const left10Line = halfwayX - playableWidth * 0.1;
 const right10Line = halfwayX + playableWidth * 0.1;
 
+// Try Zone located at the top end of the rugby field
+const tryZone = {
+  x: fieldX,
+  y: fieldY,
+  width: fieldWidth,
+  height: 55,
+};
+
+// Tracks whether the player has already scored a try
+let hasScoredTry = false;
+
+// Draw the Try Zone at the top end of the field
+function drawTryZone() {
+  ctx.save();
+
+  ctx.fillStyle = "rgba(255, 213, 79, 0.26)";
+  ctx.fillRect(tryZone.x, tryZone.y, tryZone.width, tryZone.height);
+
+  // Highlighted bottom edge of the Try Zone
+  ctx.strokeStyle = "#ffd54f";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(tryZone.x, tryZone.y + tryZone.height);
+  ctx.lineTo(tryZone.x + tryZone.width, tryZone.y + tryZone.height);
+  ctx.stroke();
+
+  // Try Zone label
+  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("TRY ZONE", tryZone.x + tryZone.width / 2, tryZone.y + tryZone.height / 2);
+
+  ctx.restore();
+}
+
 // Draw the green grass background with alternating mowed stripes
 function drawGrass() {
   ctx.fillStyle = "#2b7a36";
@@ -242,6 +278,7 @@ function updatePlayer() {
   clampPlayerToField();
   handleDefenderCollisions();
   clampPlayerToField();
+  checkTryZone();
 }
 
 // Draw the rugby player using simple shapes so they stand out from defenders
@@ -519,9 +556,52 @@ function drawBlockedMessage() {
   ctx.restore();
 }
 
+// Score 10 points once when the player reaches the Try Zone
+function checkTryZone() {
+  if (hasScoredTry) {
+    return;
+  }
+
+  const reachedTryZone = player.y - player.radius <= tryZone.y + tryZone.height;
+  if (reachedTryZone) {
+    hasScoredTry = true;
+    score += 10;
+    updateHud();
+  }
+}
+
+// Display a celebration message after a try is scored
+function drawTryMessage() {
+  if (!hasScoredTry) {
+    return;
+  }
+
+  const message = "TRY SCORED!";
+  const boxWidth = 240;
+  const boxHeight = 44;
+  const boxX = (canvas.width - boxWidth) / 2;
+  const boxY = tryZone.y + tryZone.height + 16;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(20, 20, 20, 0.88)";
+  ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.strokeStyle = "#ffd54f";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.fillStyle = "#ffd54f";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(message, canvas.width / 2, boxY + boxHeight / 2);
+  ctx.restore();
+}
+
 // Render the rugby field
 function drawRugbyField() {
   drawGrass();
+  drawTryZone();
   drawFieldMarkings();
   drawGoalPosts();
 }
@@ -535,6 +615,7 @@ function gameLoop() {
   drawDefenders();
   drawPlayer();
   drawBlockedMessage();
+  drawTryMessage();
   requestAnimationFrame(gameLoop);
 }
 
