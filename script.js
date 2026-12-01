@@ -838,6 +838,7 @@ function startGame() {
   winActions.hidden = true;
   clearActiveButtonFocus();
   applyLevelDifficulty(level);
+  setRandomBallDirection();
   updateHud();
   startTimer();
 }
