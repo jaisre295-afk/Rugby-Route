@@ -7,10 +7,17 @@ const scoreValueEl = document.getElementById("scoreValue");
 const levelValueEl = document.getElementById("levelValue");
 const difficultyValueEl = document.getElementById("difficultyValue");
 const timerValueEl = document.getElementById("timerValue");
-const startScreen = document.getElementById("startScreen");
-const startGameBtn = document.getElementById("startGameBtn");
+const mainMenuScreen = document.getElementById("mainMenuScreen");
+const instructionsScreen = document.getElementById("instructionsScreen");
+const playBtn = document.getElementById("playBtn");
+const instructionsBtn = document.getElementById("instructionsBtn");
+const backToMenuBtn = document.getElementById("backToMenuBtn");
 const difficultyButtons = document.querySelectorAll(".difficulty-btn");
+const gameOverActions = document.getElementById("gameOverActions");
 const playAgainBtn = document.getElementById("playAgainBtn");
+const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
+const winActions = document.getElementById("winActions");
+const winMenuBtn = document.getElementById("winMenuBtn");
 
 const difficultySettings = {
   easy: { label: "Easy", defenderSpeed: 1.2, radiusOffset: -2, spreadOffset: 0.02 },
@@ -678,13 +685,26 @@ function selectDifficulty(difficulty) {
   updateHud();
 }
 
-// Begin gameplay once a difficulty has been selected
+// Begin gameplay once the user clicks Play on the main menu
 function startGame() {
   isGameStarted = true;
-  startScreen.hidden = true;
+  mainMenuScreen.hidden = true;
+  instructionsScreen.hidden = true;
+  gameOverActions.hidden = true;
+  winActions.hidden = true;
   applyLevelDifficulty(level);
   updateHud();
   startTimer();
+}
+
+function showInstructions() {
+  mainMenuScreen.hidden = true;
+  instructionsScreen.hidden = false;
+}
+
+function showMainMenu() {
+  instructionsScreen.hidden = true;
+  mainMenuScreen.hidden = false;
 }
 
 for (const button of difficultyButtons) {
@@ -694,9 +714,19 @@ for (const button of difficultyButtons) {
   });
 }
 
-startGameBtn.addEventListener("click", () => {
+playBtn.addEventListener("click", () => {
   playButtonClickSound();
   startGame();
+});
+
+instructionsBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  showInstructions();
+});
+
+backToMenuBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  showMainMenu();
 });
 
 // Move the player back to the starting position at the bottom center
@@ -705,7 +735,7 @@ function resetPlayerPosition() {
   player.y = fieldY + fieldHeight - 45;
 }
 
-// Draw all stationary defenders
+// Draw all defenders
 function drawDefenders() {
   for (const defender of defenders) {
     drawDefender(defender);
@@ -723,12 +753,12 @@ function triggerGameOver() {
 
   isGameOver = true;
   clearInterval(timerIntervalId);
-  playAgainBtn.hidden = false;
+  gameOverActions.hidden = false;
   playGameOverSound();
 }
 
-// Restart the game from the beginning without refreshing the browser
-function restartGame() {
+// Shared helper to reset all round state back to Level 1 defaults
+function resetGameState() {
   score = 0;
   level = 1;
   timeLeft = 60;
@@ -748,14 +778,39 @@ function restartGame() {
 
   resetPlayerPosition();
   applyLevelDifficulty(level);
-  playAgainBtn.hidden = true;
+  gameOverActions.hidden = true;
+  winActions.hidden = true;
   updateHud();
+}
+
+// Restart the game immediately from the beginning without refreshing the browser
+function restartGame() {
+  resetGameState();
+  isGameStarted = true;
   startTimer();
+}
+
+// Return to the main menu screen after the game ends
+function returnToMainMenu() {
+  clearInterval(timerIntervalId);
+  isGameStarted = false;
+  resetGameState();
+  showMainMenu();
 }
 
 playAgainBtn.addEventListener("click", () => {
   playButtonClickSound();
   restartGame();
+});
+
+gameOverMenuBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  returnToMainMenu();
+});
+
+winMenuBtn.addEventListener("click", () => {
+  playButtonClickSound();
+  returnToMainMenu();
 });
 
 // Move defenders horizontally according to the selected difficulty and stop after game over
@@ -864,6 +919,7 @@ function checkTryZone() {
   } else {
     gameWon = true;
     levelBannerText = "YOU WIN!";
+    winActions.hidden = false;
   }
 
   updateHud();

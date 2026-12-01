@@ -64,32 +64,7 @@ body {
   background-color: #2e7d32;
 }
 
-.play-again-btn {
-  position: absolute;
-  left: 50%;
-  top: 64.5%;
-  transform: translate(-50%, -50%);
-  padding: 10px 28px;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #18241c;
-  background-color: #ffd54f;
-  border: 2px solid #ffffff;
-  border-radius: 6px;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  transition: background-color 0.15s ease, transform 0.1s ease;
-}
-
-.play-again-btn:hover {
-  background-color: #ffe082;
-}
-
-.play-again-btn:active {
-  transform: translate(-50%, -50%) scale(0.97);
-}
-
-.start-screen {
+.overlay-screen {
   position: absolute;
   inset: 0;
   display: flex;
@@ -97,23 +72,25 @@ body {
   justify-content: center;
   align-items: center;
   gap: 16px;
-  padding: 20px;
-  background-color: rgba(15, 24, 18, 0.82);
+  padding: 24px;
+  background-color: rgba(15, 24, 18, 0.85);
   border-radius: 6px;
 }
 
-.start-screen[hidden] {
+.overlay-screen[hidden],
+.game-over-actions[hidden],
+.win-actions[hidden] {
   display: none;
 }
 
-.start-title {
+.menu-title {
   color: #ffd54f;
-  font-size: 1.8rem;
-  letter-spacing: 0.05em;
+  font-size: 2rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-.start-subtitle {
+.menu-subtitle {
   color: #cfd8dc;
   font-size: 0.95rem;
 }
@@ -161,24 +138,83 @@ body {
   color: #cfd8dc;
 }
 
-.start-game-btn {
+.menu-actions {
+  display: flex;
+  gap: 14px;
   margin-top: 4px;
-  padding: 11px 32px;
-  font-size: 1.05rem;
+}
+
+.primary-btn,
+.secondary-btn {
+  padding: 10px 26px;
+  font-size: 1rem;
   font-weight: 700;
-  color: #18241c;
-  background-color: #ffd54f;
-  border: 2px solid #ffffff;
   border-radius: 6px;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
-.start-game-btn:hover {
+.primary-btn {
+  color: #18241c;
+  background-color: #ffd54f;
+  border: 2px solid #ffffff;
+}
+
+.primary-btn:hover {
   background-color: #ffe082;
 }
 
-.start-game-btn:active {
+.secondary-btn {
+  color: #ffffff;
+  background-color: #24382b;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+}
+
+.secondary-btn:hover {
+  background-color: #314b3a;
+}
+
+.primary-btn:active,
+.secondary-btn:active {
   transform: scale(0.97);
+}
+
+.instructions-box {
+  max-width: 520px;
+  padding: 18px 22px;
+  background-color: #18241c;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  color: #eceff1;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.instructions-list {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.game-over-actions {
+  position: absolute;
+  left: 50%;
+  top: 64.5%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 12px;
+}
+
+.win-actions {
+  position: absolute;
+  left: 50%;
+  top: 41.5%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 12px;
 }

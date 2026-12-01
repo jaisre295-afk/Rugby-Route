@@ -19,9 +19,10 @@
     </div>
     <div class="canvas-wrapper">
       <canvas id="gameCanvas" width="960" height="580"></canvas>
-      <div id="startScreen" class="start-screen">
-        <h2 class="start-title">Select Difficulty</h2>
-        <p class="start-subtitle">Choose your defender speed before starting</p>
+
+      <div id="mainMenuScreen" class="overlay-screen">
+        <h2 class="menu-title">Rugby Route</h2>
+        <p class="menu-subtitle">Choose your difficulty and hit the pitch</p>
         <div class="difficulty-buttons" role="group" aria-label="Difficulty levels">
           <button class="difficulty-btn" type="button" data-difficulty="easy">
             <span class="diff-name">Easy</span>
@@ -36,9 +37,34 @@
             <span class="diff-desc">Faster defenders</span>
           </button>
         </div>
-        <button id="startGameBtn" class="start-game-btn" type="button">Start Game</button>
+        <div class="menu-actions">
+          <button id="playBtn" class="primary-btn" type="button">Play</button>
+          <button id="instructionsBtn" class="secondary-btn" type="button">Instructions</button>
+        </div>
       </div>
-      <button id="playAgainBtn" class="play-again-btn" type="button" hidden>Play Again</button>
+
+      <div id="instructionsScreen" class="overlay-screen" hidden>
+        <h2 class="menu-title">Instructions</h2>
+        <div class="instructions-box">
+          <p><strong>Objective:</strong> Run past the defenders and reach the <strong>TRY ZONE</strong> at the top of the field to score 10 points. Complete Levels 1 to 5 to win!</p>
+          <p><strong>Controls:</strong></p>
+          <ul class="instructions-list">
+            <li><strong>Arrow Keys</strong> or <strong>WASD</strong> — Move up, down, left, and right</li>
+            <li><strong>Left / Up / Right Arrows</strong> — Select Left, Center, or Right route</li>
+          </ul>
+          <p><strong>Watch Out:</strong> Touching any defender causes Game Over.</p>
+        </div>
+        <button id="backToMenuBtn" class="primary-btn" type="button">Back to Menu</button>
+      </div>
+
+      <div id="gameOverActions" class="game-over-actions" hidden>
+        <button id="playAgainBtn" class="primary-btn" type="button">Play Again</button>
+        <button id="gameOverMenuBtn" class="secondary-btn" type="button">Main Menu</button>
+      </div>
+
+      <div id="winActions" class="win-actions" hidden>
+        <button id="winMenuBtn" class="secondary-btn" type="button">Main Menu</button>
+      </div>
     </div>
   </main>
 
