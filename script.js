@@ -112,7 +112,69 @@ function drawGoalPosts() {
   drawLine(rightTryLine, centerY - postOffset, rightTryLine, centerY + postOffset, false, 3);
 }
 
-// Render the rugby field once on load
+// Player object positioned at the bottom center of the rugby field
+const player = {
+  x: fieldX + fieldWidth / 2,
+  y: fieldY + fieldHeight - 45,
+  radius: 16,
+  jerseyColor: "#1565c0",
+  accentColor: "#ffd54f",
+  skinColor: "#f1c27d",
+  ballColor: "#8d4e24",
+};
+
+// Draw the rugby player using simple shapes so they stand out from defenders
+function drawPlayer() {
+  const { x, y, radius, jerseyColor, accentColor, skinColor, ballColor } = player;
+
+  ctx.save();
+
+  // Outer highlight ring to mark the user's player
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, radius + 6, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Player shoulders / jersey body
+  ctx.fillStyle = jerseyColor;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Gold jersey stripe across the shoulders
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x - radius + 4, y);
+  ctx.lineTo(x + radius - 4, y);
+  ctx.stroke();
+
+  // Player head
+  ctx.fillStyle = skinColor;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y - 2, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Oval rugby ball tucked under the right arm
+  ctx.fillStyle = ballColor;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(x + radius - 2, y - 4, 5, 8, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// Render the rugby field and player once on load
 function drawRugbyField() {
   drawGrass();
   drawFieldMarkings();
@@ -120,3 +182,4 @@ function drawRugbyField() {
 }
 
 drawRugbyField();
+drawPlayer();
