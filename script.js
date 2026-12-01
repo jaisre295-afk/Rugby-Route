@@ -185,6 +185,18 @@ window.addEventListener("blur", () => {
   keys.right = false;
 });
 
+// Keep the player, highlight ring, and tucked ball inside the field lines
+function clampPlayerToField() {
+  const boundaryMargin = player.radius + 6;
+  const minX = fieldX + boundaryMargin;
+  const maxX = fieldX + fieldWidth - boundaryMargin;
+  const minY = fieldY + boundaryMargin;
+  const maxY = fieldY + fieldHeight - boundaryMargin;
+
+  player.x = Math.max(minX, Math.min(maxX, player.x));
+  player.y = Math.max(minY, Math.min(maxY, player.y));
+}
+
 // Update player position and keep the player (and ball) inside the field boundaries
 function updatePlayer() {
   let moveX = 0;
@@ -205,15 +217,9 @@ function updatePlayer() {
   player.x += moveX * player.speed;
   player.y += moveY * player.speed;
 
-  // Keep the player, highlight ring, and tucked ball inside the field lines
-  const boundaryMargin = player.radius + 6;
-  const minX = fieldX + boundaryMargin;
-  const maxX = fieldX + fieldWidth - boundaryMargin;
-  const minY = fieldY + boundaryMargin;
-  const maxY = fieldY + fieldHeight - boundaryMargin;
-
-  player.x = Math.max(minX, Math.min(maxX, player.x));
-  player.y = Math.max(minY, Math.min(maxY, player.y));
+  clampPlayerToField();
+  handleDefenderCollisions();
+  clampPlayerToField();
 }
 
 // Draw the rugby player using simple shapes so they stand out from defenders
@@ -433,6 +439,64 @@ function drawDefenders() {
   }
 }
 
+// Tracks whether the player is currently touching a defender
+let isBlockedByDefender = false;
+
+// Check collision between the player and each defender, preventing pass-through
+function handleDefenderCollisions() {
+  isBlockedByDefender = false;
+
+  for (const defender of defenders) {
+    const dx = player.x - defender.x;
+    const dy = player.y - defender.y;
+    const distance = Math.hypot(dx, dy);
+    const minDistance = player.radius + defender.radius;
+
+    if (distance < minDistance) {
+      isBlockedByDefender = true;
+
+      if (distance === 0) {
+        player.y = defender.y + minDistance;
+      } else {
+        const normalX = dx / distance;
+        const normalY = dy / distance;
+        player.x = defender.x + normalX * minDistance;
+        player.y = defender.y + normalY * minDistance;
+      }
+    } else if (distance <= minDistance + 0.5) {
+      isBlockedByDefender = true;
+    }
+  }
+}
+
+// Display a simple message when the player touches a defender
+function drawBlockedMessage() {
+  if (!isBlockedByDefender) {
+    return;
+  }
+
+  const message = "Defender Blocked You!";
+  const boxWidth = 270;
+  const boxHeight = 40;
+  const boxX = (canvas.width - boxWidth) / 2;
+  const boxY = fieldY + 18;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(20, 20, 20, 0.85)";
+  ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.strokeStyle = "#ef5350";
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(message, canvas.width / 2, boxY + boxHeight / 2);
+  ctx.restore();
+}
+
 // Render the rugby field
 function drawRugbyField() {
   drawGrass();
@@ -448,6 +512,7 @@ function gameLoop() {
   drawRoutes();
   drawDefenders();
   drawPlayer();
+  drawBlockedMessage();
   requestAnimationFrame(gameLoop);
 }
 
