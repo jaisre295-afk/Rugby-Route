@@ -15,7 +15,6 @@ const instructionsScreen = document.getElementById("instructionsScreen");
 const playBtn = document.getElementById("playBtn");
 const instructionsBtn = document.getElementById("instructionsBtn");
 const backToMenuBtn = document.getElementById("backToMenuBtn");
-const difficultyButtons = document.querySelectorAll(".difficulty-btn");
 const gameOverActions = document.getElementById("gameOverActions");
 const playAgainBtn = document.getElementById("playAgainBtn");
 const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
@@ -23,22 +22,125 @@ const winActions = document.getElementById("winActions");
 const winPlayAgainBtn = document.getElementById("winPlayAgainBtn");
 const winMenuBtn = document.getElementById("winMenuBtn");
 
-const difficultySettings = {
-  easy: { label: "Easy", defenderSpeed: 1.2, obstacleSpeed: 1.3, radiusOffset: -2, spreadOffset: 0.02 },
-  medium: { label: "Medium", defenderSpeed: 2.3, obstacleSpeed: 2.2, radiusOffset: 0, spreadOffset: 0 },
-  hard: { label: "Hard", defenderSpeed: 3.5, obstacleSpeed: 3.3, radiusOffset: 2, spreadOffset: -0.02 },
+// Automatic level-based difficulty and weather environment configurations (Levels 1 to 5)
+const levelConfigs = {
+  1: {
+    difficultyLabel: "Easy",
+    weatherName: "Sunny",
+    weatherIcon: "☀️",
+    bodyBg: "#142218",
+    grassLight: "#2e843a",
+    grassDark: "#277332",
+    ambientOverlay: null,
+    wetField: false,
+    rainCount: 0,
+    rainSpeedBonus: 0,
+    fogAlpha: 0,
+    windStrength: 0,
+    windDirection: 1,
+    stormFlash: false,
+    defenderCount: 2,
+    defenderRadius: 14,
+    defenderSpeed: 1.2,
+    smartChasers: 0,
+    obstacleCount: 1,
+    obstacleSpeed: 1.2,
+    ballSpeed: 1.6,
+  },
+  2: {
+    difficultyLabel: "Medium",
+    weatherName: "Cloudy & Windy",
+    weatherIcon: "⛅",
+    bodyBg: "#172320",
+    grassLight: "#2b7939",
+    grassDark: "#246831",
+    ambientOverlay: "rgba(180, 200, 215, 0.1)",
+    wetField: false,
+    rainCount: 0,
+    rainSpeedBonus: 0,
+    fogAlpha: 0.04,
+    windStrength: 0.4,
+    windDirection: 1,
+    stormFlash: false,
+    defenderCount: 3,
+    defenderRadius: 15,
+    defenderSpeed: 1.9,
+    smartChasers: 0,
+    obstacleCount: 2,
+    obstacleSpeed: 1.8,
+    ballSpeed: 2.1,
+  },
+  3: {
+    difficultyLabel: "Hard",
+    weatherName: "Rainy",
+    weatherIcon: "🌧️",
+    bodyBg: "#111e1d",
+    grassLight: "#226a36",
+    grassDark: "#1c5a2d",
+    ambientOverlay: "rgba(35, 70, 95, 0.16)",
+    wetField: true,
+    rainCount: 90,
+    rainSpeedBonus: 1.5,
+    fogAlpha: 0.06,
+    windStrength: 0.5,
+    windDirection: -1,
+    stormFlash: false,
+    defenderCount: 4,
+    defenderRadius: 16,
+    defenderSpeed: 2.5,
+    smartChasers: 0,
+    obstacleCount: 3,
+    obstacleSpeed: 2.3,
+    ballSpeed: 2.6,
+  },
+  4: {
+    difficultyLabel: "Extra Hard",
+    weatherName: "Heavy Rain & Fog",
+    weatherIcon: "🌫️",
+    bodyBg: "#0f171c",
+    grassLight: "#1d5b32",
+    grassDark: "#184c2a",
+    ambientOverlay: "rgba(25, 45, 65, 0.25)",
+    wetField: true,
+    rainCount: 140,
+    rainSpeedBonus: 3.5,
+    fogAlpha: 0.22,
+    windStrength: 0.9,
+    windDirection: 1,
+    stormFlash: false,
+    defenderCount: 5,
+    defenderRadius: 17,
+    defenderSpeed: 3.0,
+    smartChasers: 1,
+    obstacleCount: 4,
+    obstacleSpeed: 2.8,
+    ballSpeed: 3.1,
+  },
+  5: {
+    difficultyLabel: "Extreme",
+    weatherName: "Stormy",
+    weatherIcon: "⛈️",
+    bodyBg: "#090f15",
+    grassLight: "#174b2b",
+    grassDark: "#123e23",
+    ambientOverlay: "rgba(12, 22, 38, 0.34)",
+    wetField: true,
+    rainCount: 185,
+    rainSpeedBonus: 5.2,
+    fogAlpha: 0.28,
+    windStrength: 1.25,
+    windDirection: -1,
+    stormFlash: true,
+    defenderCount: 6,
+    defenderRadius: 17,
+    defenderSpeed: 3.4,
+    smartChasers: 2,
+    obstacleCount: 5,
+    obstacleSpeed: 3.2,
+    ballSpeed: 3.5,
+  },
 };
 
-// Weather display definitions (UI only — no gameplay effects yet)
-const weatherConditions = {
-  sunny: { name: "Sunny", icon: "☀️" },
-  rainy: { name: "Rainy", icon: "🌧️" },
-  foggy: { name: "Foggy", icon: "🌫️" },
-  windy: { name: "Windy", icon: "💨" },
-};
-
-let selectedDifficulty = "medium";
-let currentWeather = "sunny";
 let isGameStarted = false;
 let score = 0;
 let level = 1;
@@ -49,17 +151,23 @@ let gameWon = false;
 let isGameOver = false;
 let timerIntervalId = null;
 
+function getCurrentLevelConfig(targetLevel = level) {
+  return levelConfigs[targetLevel] || levelConfigs[1];
+}
+
 function updateWeatherDisplay() {
-  const weather = weatherConditions[currentWeather] || weatherConditions.sunny;
-  weatherIconEl.textContent = weather.icon;
-  weatherNameEl.textContent = weather.name;
+  const config = getCurrentLevelConfig();
+  weatherIconEl.textContent = config.weatherIcon;
+  weatherNameEl.textContent = config.weatherName;
+  document.body.style.backgroundColor = config.bodyBg;
 }
 
 function updateHud() {
+  const config = getCurrentLevelConfig();
   scoreValueEl.textContent = score;
   levelValueEl.textContent = level;
   coinsValueEl.textContent = coinsCollected;
-  difficultyValueEl.textContent = difficultySettings[selectedDifficulty].label;
+  difficultyValueEl.textContent = config.difficultyLabel;
   updateWeatherDisplay();
   timerValueEl.textContent = timeLeft;
 }
@@ -420,6 +528,8 @@ const ball = {
 };
 
 function setRandomBallDirection() {
+  const config = getCurrentLevelConfig();
+  ball.speed = config.ballSpeed;
   const angle = Math.random() * Math.PI * 2;
   ball.vx = Math.cos(angle) * ball.speed;
   ball.vy = Math.sin(angle) * ball.speed;
@@ -463,11 +573,15 @@ function updateBall() {
     return;
   }
 
+  const config = getCurrentLevelConfig();
+
   if (Date.now() >= ball.nextDirectionChangeAt) {
     setRandomBallDirection();
   }
 
-  ball.x += ball.vx;
+  // Apply gentle wind drift in windy/stormy weather levels
+  const windPushX = config.windDirection * config.windStrength * 0.55;
+  ball.x += ball.vx + windPushX;
   ball.y += ball.vy;
 
   const minX = fieldX + ball.radius + 14;
@@ -574,18 +688,49 @@ function drawTryZone() {
   ctx.restore();
 }
 
-// Draw the green grass background with alternating mowed stripes
+// Draw the green grass background with level-based lighting stripes
 function drawGrass() {
-  ctx.fillStyle = "#2b7a36";
+  const config = getCurrentLevelConfig();
+  ctx.fillStyle = config.grassDark;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const stripeCount = 12;
   const stripeWidth = fieldWidth / stripeCount;
 
   for (let i = 0; i < stripeCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? "#2e843a" : "#277332";
+    ctx.fillStyle = i % 2 === 0 ? config.grassLight : config.grassDark;
     ctx.fillRect(fieldX + i * stripeWidth, fieldY, stripeWidth, fieldHeight);
   }
+}
+
+// Draw wet-field puddles and subtle rain splash ripples on rainy/stormy levels
+function drawWetFieldEffect() {
+  const config = getCurrentLevelConfig();
+  if (!config.wetField) {
+    return;
+  }
+
+  const time = Date.now() * 0.003;
+
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const puddleX = fieldX + 120 + ((i * 155) % (fieldWidth - 220));
+    const puddleY = tryZone.y + tryZone.height + 65 + ((i * 83) % (fieldHeight - 150));
+
+    ctx.fillStyle = "rgba(130, 200, 235, 0.14)";
+    ctx.beginPath();
+    ctx.ellipse(puddleX, puddleY, 34, 14, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding raindrop ripple inside the puddle
+    const rippleProgress = (time + i * 0.37) % 1;
+    ctx.strokeStyle = `rgba(210, 240, 255, ${(1 - rippleProgress) * 0.35})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(puddleX, puddleY, 6 + rippleProgress * 20, 3 + rippleProgress * 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // Helper function to draw a straight white line
@@ -996,13 +1141,12 @@ function drawDefender(defender) {
   ctx.restore();
 }
 
-// Build defenders and scale count, size, and speed for the current level and difficulty
+// Build defenders and scale count, speed, and smart tracking for the current level
 function applyLevelDifficulty(currentLevel) {
-  const settings = difficultySettings[selectedDifficulty];
-  const step = currentLevel - 1;
-  const defenderCount = 1 + currentLevel; // Level 1: 2 defenders up to Level 5: 6 defenders
-  const defenderRadius = Math.max(13, 14 + step + settings.radiusOffset);
-  const defenderSpeed = settings.defenderSpeed + step * 0.35;
+  const config = getCurrentLevelConfig(currentLevel);
+  const defenderCount = config.defenderCount;
+  const defenderRadius = config.defenderRadius;
+  const defenderSpeed = config.defenderSpeed;
   const leftEdge = fieldX + defenderRadius + 10;
   const rightEdge = fieldX + fieldWidth - defenderRadius - 10;
   const topRowY = tryZone.y + tryZone.height + 42;
@@ -1015,6 +1159,7 @@ function applyLevelDifficulty(currentLevel) {
     const rowRatio = defenderCount === 1 ? 0.5 : i / (defenderCount - 1);
     const y = topRowY + rowRatio * (bottomRowY - topRowY);
     const xRatio = (i + 1) / (defenderCount + 1);
+    const isSmart = i >= defenderCount - config.smartChasers;
 
     defenders.push({
       x: fieldX + fieldWidth * xRatio,
@@ -1024,27 +1169,12 @@ function applyLevelDifficulty(currentLevel) {
       direction: i % 2 === 0 ? -1 : 1,
       minX: leftEdge,
       maxX: rightEdge,
+      isSmart,
       jerseyColor: style.jerseyColor,
       stripeColor: style.stripeColor,
       skinColor: style.skinColor,
     });
   }
-}
-
-// Select difficulty before starting the game
-function selectDifficulty(difficulty) {
-  if (!difficultySettings[difficulty]) {
-    return;
-  }
-
-  selectedDifficulty = difficulty;
-  for (const button of difficultyButtons) {
-    button.classList.toggle("selected", button.dataset.difficulty === difficulty);
-  }
-
-  applyLevelDifficulty(level);
-  spawnObstaclesForLevel(level);
-  updateHud();
 }
 
 // Remove focus from UI buttons so keyboard controls never accidentally trigger them
@@ -1054,7 +1184,7 @@ function clearActiveButtonFocus() {
   }
 }
 
-// Begin gameplay once the user clicks Play on the main menu
+// Begin gameplay from Level 1 with automatic level-based weather & difficulty
 function startGame() {
   isGameStarted = true;
   mainMenuScreen.hidden = true;
@@ -1078,13 +1208,6 @@ function showInstructions() {
 function showMainMenu() {
   instructionsScreen.hidden = true;
   mainMenuScreen.hidden = false;
-}
-
-for (const button of difficultyButtons) {
-  button.addEventListener("click", () => {
-    playButtonClickSound();
-    selectDifficulty(button.dataset.difficulty);
-  });
 }
 
 playBtn.addEventListener("click", () => {
@@ -1129,12 +1252,11 @@ const obstacleBlueprints = [
   { type: "hurdle", width: 44, height: 18 },
 ];
 
-// Spawn horizontal and vertical moving obstacles scaled to the current level and difficulty
+// Spawn horizontal and vertical moving obstacles scaled automatically to the current level
 function spawnObstaclesForLevel(currentLevel) {
-  const settings = difficultySettings[selectedDifficulty];
-  const step = currentLevel - 1;
-  const obstacleCount = currentLevel; // Level 1: 1 obstacle up to Level 5: 5 obstacles
-  const speed = settings.obstacleSpeed + step * 0.35;
+  const config = getCurrentLevelConfig(currentLevel);
+  const obstacleCount = config.obstacleCount;
+  const speed = config.obstacleSpeed;
 
   obstacles = [];
   dodgeEffects = [];
@@ -1470,14 +1592,22 @@ winMenuBtn.addEventListener("click", () => {
   returnToMainMenu();
 });
 
-// Move defenders horizontally according to the selected difficulty and stop after game over
+// Move defenders horizontally (with smart lane tracking at higher levels) and stop after game over
 function updateDefenders() {
   if (!isGameStarted || isGameOver || gameWon) {
     return;
   }
 
   for (const defender of defenders) {
-    defender.x += defender.direction * defender.speed;
+    if (defender.isSmart && Math.abs(player.y - defender.y) < 165) {
+      const diffX = player.x - defender.x;
+      if (Math.abs(diffX) > 6) {
+        defender.direction = diffX > 0 ? 1 : -1;
+      }
+      defender.x += defender.direction * (defender.speed * 0.85);
+    } else {
+      defender.x += defender.direction * defender.speed;
+    }
 
     if (defender.x <= defender.minX) {
       defender.x = defender.minX;
@@ -1680,9 +1810,203 @@ function drawGameOverScreen() {
   ctx.restore();
 }
 
+// Lightweight 2D weather effects (rain, wind streaks, fog, and storm lighting)
+const maxRaindrops = 185;
+const windStreakCount = 24;
+const fogBandCount = 5;
+let raindrops = [];
+let windStreaks = [];
+let fogBands = [];
+
+function createRaindrop(randomY = false) {
+  return {
+    x: fieldX + Math.random() * fieldWidth,
+    y: randomY ? fieldY + Math.random() * fieldHeight : fieldY - Math.random() * 20,
+    length: 10 + Math.random() * 10,
+    speedY: 6.5 + Math.random() * 3.5,
+    alpha: 0.32 + Math.random() * 0.35,
+  };
+}
+
+function initWeatherEffects() {
+  raindrops = [];
+  for (let i = 0; i < maxRaindrops; i++) {
+    raindrops.push(createRaindrop(true));
+  }
+
+  windStreaks = [];
+  for (let i = 0; i < windStreakCount; i++) {
+    windStreaks.push({
+      x: fieldX + Math.random() * fieldWidth,
+      y: fieldY + Math.random() * fieldHeight,
+      length: 35 + Math.random() * 45,
+      speed: 4 + Math.random() * 4,
+      alpha: 0.18 + Math.random() * 0.22,
+    });
+  }
+
+  fogBands = [];
+  for (let i = 0; i < fogBandCount; i++) {
+    fogBands.push({
+      x: fieldX + (i / fogBandCount) * fieldWidth,
+      y: fieldY + 60 + ((i * 95) % (fieldHeight - 120)),
+      radiusX: 150 + Math.random() * 70,
+      radiusY: 55 + Math.random() * 25,
+      speed: 0.35 + Math.random() * 0.3,
+    });
+  }
+}
+
+// Update active rain, wind, and fog animations based on the current level's weather
+function updateWeatherEffects() {
+  const config = getCurrentLevelConfig();
+
+  if (config.rainCount > 0) {
+    const windSlantX = config.windDirection * config.windStrength * 2.2;
+    for (let i = 0; i < config.rainCount; i++) {
+      const drop = raindrops[i];
+      drop.x += windSlantX;
+      drop.y += drop.speedY + config.rainSpeedBonus;
+
+      if (drop.y > fieldY + fieldHeight || drop.x < fieldX - 15 || drop.x > fieldX + fieldWidth + 15) {
+        drop.x = fieldX + Math.random() * fieldWidth;
+        drop.y = fieldY - drop.length;
+      }
+    }
+  }
+
+  if (config.windStrength > 0) {
+    for (const streak of windStreaks) {
+      streak.x += config.windDirection * streak.speed * (0.7 + config.windStrength * 0.8);
+      if (config.windDirection > 0 && streak.x > fieldX + fieldWidth + 20) {
+        streak.x = fieldX - streak.length;
+        streak.y = fieldY + Math.random() * fieldHeight;
+      } else if (config.windDirection < 0 && streak.x < fieldX - streak.length - 20) {
+        streak.x = fieldX + fieldWidth + 20;
+        streak.y = fieldY + Math.random() * fieldHeight;
+      }
+    }
+  }
+
+  if (config.fogAlpha > 0) {
+    for (const band of fogBands) {
+      band.x += config.windDirection * (band.speed + config.windStrength * 0.35);
+      if (band.x > fieldX + fieldWidth + band.radiusX) {
+        band.x = fieldX - band.radiusX;
+      } else if (band.x < fieldX - band.radiusX) {
+        band.x = fieldX + fieldWidth + band.radiusX;
+      }
+    }
+  }
+}
+
+// Draw ambient sky tint and occasional Level 5 storm lightning flash
+function drawAmbientLighting() {
+  const config = getCurrentLevelConfig();
+  if (!config.ambientOverlay && !config.stormFlash) {
+    return;
+  }
+
+  ctx.save();
+  if (config.ambientOverlay) {
+    ctx.fillStyle = config.ambientOverlay;
+    ctx.fillRect(fieldX, fieldY, fieldWidth, fieldHeight);
+  }
+
+  if (config.stormFlash) {
+    const cycle = Date.now() % 4200;
+    if (cycle < 110 || (cycle > 170 && cycle < 240)) {
+      ctx.fillStyle = "rgba(225, 242, 255, 0.24)";
+      ctx.fillRect(fieldX, fieldY, fieldWidth, fieldHeight);
+    }
+  }
+  ctx.restore();
+}
+
+// Draw lightweight angled raindrops clipped inside the playing field
+function drawRain() {
+  const config = getCurrentLevelConfig();
+  if (config.rainCount <= 0) {
+    return;
+  }
+
+  const windSlantX = config.windDirection * config.windStrength * 2.4;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(fieldX, fieldY, fieldWidth, fieldHeight);
+  ctx.clip();
+
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "round";
+
+  for (let i = 0; i < config.rainCount; i++) {
+    const drop = raindrops[i];
+    ctx.strokeStyle = `rgba(185, 228, 255, ${drop.alpha})`;
+    ctx.beginPath();
+    ctx.moveTo(drop.x, drop.y);
+    ctx.lineTo(drop.x + windSlantX, drop.y + drop.length);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// Draw moving wind streaks across the field on windy/stormy levels
+function drawWindEffects() {
+  const config = getCurrentLevelConfig();
+  if (config.windStrength <= 0) {
+    return;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(fieldX, fieldY, fieldWidth, fieldHeight);
+  ctx.clip();
+
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "round";
+
+  for (const streak of windStreaks) {
+    ctx.strokeStyle = `rgba(225, 245, 255, ${streak.alpha * Math.min(1, config.windStrength)})`;
+    ctx.beginPath();
+    ctx.moveTo(streak.x, streak.y);
+    ctx.lineTo(streak.x + streak.length, streak.y + 3);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// Draw soft drifting fog layers above the pitch on foggy/stormy levels
+function drawFogEffect() {
+  const config = getCurrentLevelConfig();
+  if (config.fogAlpha <= 0) {
+    return;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(fieldX, fieldY, fieldWidth, fieldHeight);
+  ctx.clip();
+
+  ctx.fillStyle = `rgba(220, 232, 240, ${config.fogAlpha * 0.55})`;
+  ctx.fillRect(fieldX, fieldY, fieldWidth, fieldHeight);
+
+  for (const band of fogBands) {
+    ctx.fillStyle = `rgba(235, 244, 250, ${config.fogAlpha * 0.45})`;
+    ctx.beginPath();
+    ctx.ellipse(band.x, band.y, band.radiusX, band.radiusY, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 // Render the rugby field
 function drawRugbyField() {
   drawGrass();
+  drawWetFieldEffect();
   drawTryZone();
   drawGoldenTryZone();
   drawFieldMarkings();
@@ -1697,6 +2021,7 @@ function gameLoop() {
   updateGoldenTryZone();
   updateBall();
   updatePlayer();
+  updateWeatherEffects();
   drawRugbyField();
   drawRoutes();
   drawCoins();
@@ -1705,6 +2030,10 @@ function gameLoop() {
   drawDefenders();
   drawPlayer();
   drawDodgeEffects();
+  drawAmbientLighting();
+  drawWindEffects();
+  drawRain();
+  drawFogEffect();
   drawBlockedMessage();
   drawTryMessage();
   drawGameOverScreen();
@@ -1716,4 +2045,6 @@ spawnObstaclesForLevel(level);
 resetBall();
 spawnCoinsForLevel(level);
 resetGoldenTryZone(level);
+initWeatherEffects();
+updateHud();
 gameLoop();

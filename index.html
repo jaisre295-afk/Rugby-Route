@@ -15,7 +15,7 @@
       <div class="hud-item">Score: <span id="scoreValue">0</span></div>
       <div class="hud-item">Level: <span id="levelValue">1</span></div>
       <div class="hud-item hud-coins">Coins: <span id="coinsValue">0</span></div>
-      <div class="hud-item">Difficulty: <span id="difficultyValue">Medium</span></div>
+      <div class="hud-item">Difficulty: <span id="difficultyValue">Easy</span></div>
       <div class="hud-item hud-weather" id="weatherDisplay">
         <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
         <span id="weatherName">Sunny</span>
@@ -27,21 +27,7 @@
 
       <div id="mainMenuScreen" class="overlay-screen">
         <h2 class="menu-title">Rugby Route</h2>
-        <p class="menu-subtitle">Choose your difficulty and hit the pitch</p>
-        <div class="difficulty-buttons" role="group" aria-label="Difficulty levels">
-          <button class="difficulty-btn" type="button" data-difficulty="easy">
-            <span class="diff-name">Easy</span>
-            <span class="diff-desc">Slower defenders</span>
-          </button>
-          <button class="difficulty-btn selected" type="button" data-difficulty="medium">
-            <span class="diff-name">Medium</span>
-            <span class="diff-desc">Normal speed</span>
-          </button>
-          <button class="difficulty-btn" type="button" data-difficulty="hard">
-            <span class="diff-name">Hard</span>
-            <span class="diff-desc">Faster defenders</span>
-          </button>
-        </div>
+        <p class="menu-subtitle">Progress through 5 levels with dynamic weather and rising difficulty</p>
         <div class="menu-actions">
           <button id="playBtn" class="primary-btn" type="button">Play</button>
           <button id="instructionsBtn" class="secondary-btn" type="button">Instructions</button>
@@ -51,7 +37,7 @@
       <div id="instructionsScreen" class="overlay-screen" hidden>
         <h2 class="menu-title">Instructions</h2>
         <div class="instructions-box">
-          <p><strong>Objective:</strong> Chase and collect the moving rugby ball, grab spinning coins, dodge the defenders, and reach the <strong>TRY ZONE</strong> (or the random <strong>Golden Try Zone</strong> for +15 bonus points) to complete Levels 1 to 5!</p>
+          <p><strong>Objective:</strong> Chase and collect the moving rugby ball, grab spinning coins, dodge defenders and moving obstacles, and reach the <strong>TRY ZONE</strong> (or the <strong>Golden Try Zone</strong> for +15 bonus points) across 5 dynamic weather levels!</p>
           <p><strong>Controls:</strong></p>
           <ul class="instructions-list">
             <li><strong>Arrow Keys</strong> or <strong>WASD</strong> — Move up, down, left, and right</li>
