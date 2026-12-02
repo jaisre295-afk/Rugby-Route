@@ -7,6 +7,8 @@ const scoreValueEl = document.getElementById("scoreValue");
 const levelValueEl = document.getElementById("levelValue");
 const coinsValueEl = document.getElementById("coinsValue");
 const difficultyValueEl = document.getElementById("difficultyValue");
+const weatherIconEl = document.getElementById("weatherIcon");
+const weatherNameEl = document.getElementById("weatherName");
 const timerValueEl = document.getElementById("timerValue");
 const mainMenuScreen = document.getElementById("mainMenuScreen");
 const instructionsScreen = document.getElementById("instructionsScreen");
@@ -27,7 +29,16 @@ const difficultySettings = {
   hard: { label: "Hard", defenderSpeed: 3.5, obstacleSpeed: 3.3, radiusOffset: 2, spreadOffset: -0.02 },
 };
 
+// Weather display definitions (UI only — no gameplay effects yet)
+const weatherConditions = {
+  sunny: { name: "Sunny", icon: "☀️" },
+  rainy: { name: "Rainy", icon: "🌧️" },
+  foggy: { name: "Foggy", icon: "🌫️" },
+  windy: { name: "Windy", icon: "💨" },
+};
+
 let selectedDifficulty = "medium";
+let currentWeather = "sunny";
 let isGameStarted = false;
 let score = 0;
 let level = 1;
@@ -38,11 +49,18 @@ let gameWon = false;
 let isGameOver = false;
 let timerIntervalId = null;
 
+function updateWeatherDisplay() {
+  const weather = weatherConditions[currentWeather] || weatherConditions.sunny;
+  weatherIconEl.textContent = weather.icon;
+  weatherNameEl.textContent = weather.name;
+}
+
 function updateHud() {
   scoreValueEl.textContent = score;
   levelValueEl.textContent = level;
   coinsValueEl.textContent = coinsCollected;
   difficultyValueEl.textContent = difficultySettings[selectedDifficulty].label;
+  updateWeatherDisplay();
   timerValueEl.textContent = timeLeft;
 }
 

@@ -54,6 +54,20 @@ body {
   color: #ffd54f;
 }
 
+.hud-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: 0.9rem;
+  border-color: rgba(129, 212, 250, 0.85);
+}
+
+.weather-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
 .canvas-wrapper {
   position: relative;
   display: inline-block;
